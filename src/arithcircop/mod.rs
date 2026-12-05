@@ -64,6 +64,10 @@ pub struct ArithCircState<F: Field> {
     unauth_triples: Vec<UnauthTriple<F>>,
     inversions: Vec<(AuthShare<F>, AuthShare<F>)>,
     to_check_auth_shares: Vec<(F, F)>, // (opened values, auth shares)
+    // Both reveal entry points operate on this state, including via inner_mut().
+    pub(crate) permutation_key_share: (F, F, F),
+    pub(crate) to_check_blind_auth_shares: Vec<AuthShare<F>>,
+    authentication_aborted: bool,
     triples_used: usize,
     coins_used: usize,
 }
@@ -73,6 +77,9 @@ impl<F: Field> ArithCircState<F> {
     pub fn new(key_share: F) -> Self {
         ArithCircState {
             key_share,
+            permutation_key_share: (F::zero(), F::zero(), F::zero()),
+            to_check_blind_auth_shares: Vec::new(),
+            authentication_aborted: false,
             auth_coins: Vec::new(),
             triples_used: 0,
             coins_used: 0,
@@ -81,6 +88,18 @@ impl<F: Field> ArithCircState<F> {
             inversions: Vec::new(),
             to_check_auth_shares: Vec::new(),
         }
+    }
+
+    /// A panic during authentication or reconstruction permanently blocks further openings.
+    pub(crate) fn with_authentication<T>(&mut self, operation: impl FnOnce(&mut Self) -> T) -> T {
+        assert!(
+            !self.authentication_aborted,
+            "authentication previously aborted"
+        );
+        self.authentication_aborted = true;
+        let result = operation(self);
+        self.authentication_aborted = false;
+        result
     }
 
     /// Change the key share for testing purposes.

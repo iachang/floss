@@ -70,8 +70,6 @@ pub struct ShuffleTupleTest<F: Field> {
 #[derive(Default)]
 pub struct ArithPermCircState<F: Field> {
     inner: ArithCircState<F>,
-    key_share: (F, F, F),
-    to_check_blind_auth_shares: Vec<AuthShare<F>>, // (opened values, auth shares)
     shuffle_tuples: HashMap<String, VecDeque<ShuffleTuple<F>>>, // Shuffle tuples for each shuffle id
 }
 
@@ -80,18 +78,17 @@ pub type ShuffleVecType = Vec<usize>;
 
 impl<F: Field> ArithPermCircState<F> {
     /// Create a new ArithPermCircState with the given inner ArithCircState
-    pub fn new(inner: ArithCircState<F>, key_share: (F, F, F)) -> Self {
+    pub fn new(mut inner: ArithCircState<F>, key_share: (F, F, F)) -> Self {
+        inner.permutation_key_share = key_share;
         ArithPermCircState {
             inner,
-            key_share,
-            to_check_blind_auth_shares: Vec::new(),
             shuffle_tuples: HashMap::new(),
         }
     }
 
     /// Get the key share
     pub fn key_share(&self) -> (F, F, F) {
-        self.key_share
+        self.inner.permutation_key_share
     }
 
     /// Get mutable access to the inner ArithCircState
@@ -162,7 +159,8 @@ impl<F: Field> ArithPermCircState<F> {
 
     /// Add an authenticated share to the list of shares to check.
     pub fn push_to_check_blind_auth_share(&mut self, to_check_blind_auth_share: AuthShare<F>) {
-        self.to_check_blind_auth_shares
+        self.inner
+            .to_check_blind_auth_shares
             .push(to_check_blind_auth_share);
     }
 
@@ -171,13 +169,14 @@ impl<F: Field> ArithPermCircState<F> {
         &mut self,
         to_check_blind_auth_shares: impl IntoIterator<Item = AuthShare<F>>,
     ) {
-        self.to_check_blind_auth_shares
+        self.inner
+            .to_check_blind_auth_shares
             .extend(to_check_blind_auth_shares);
     }
 
     /// Take all opened auth sharesfrom the list of shares to check.
     pub fn drain_to_check_blind_auth_shares(&mut self) -> Vec<AuthShare<F>> {
-        self.to_check_blind_auth_shares.drain(..).collect()
+        self.inner.to_check_blind_auth_shares.drain(..).collect()
     }
 }
 

@@ -2,13 +2,15 @@ use ark_ff::Field;
 
 use crate::{
     arithcircop::{ArithCircOp, ArithCircState, opened_auth_check::OpenedAuthCheck},
+    arithpermcircop::exec_blind_auth_check::ExecBlindAuthCheck,
     net::Net,
     primitives::auth::AuthShare,
     utils::vector_utils::reduce_columns_parallel,
 };
-use rayon::prelude::*;
+
 /// Reveal the data in `share` to all parties.
-/// (Checks that the MACs are correct.)
+/// Check pending blind and opened values before broadcasting any output share,
+/// then authenticate the reconstructed vector before returning it.
 pub struct VectorReveal<F: Field> {
     _phantom: std::marker::PhantomData<F>,
 }
@@ -27,26 +29,27 @@ impl<F: Field> ArithCircOp<F> for VectorReveal<F> {
     type Out = Vec<F>;
 
     fn run(net: &mut Net, state: &mut ArithCircState<F>, input: Self::In) -> Self::Out {
-        let shares = input;
-        let vals: Vec<Vec<F>> =
-            net.atomic_broadcast_vector(&shares.iter().map(|s| s.value).collect());
-        let x: Vec<F> = reduce_columns_parallel(&vals, || F::zero(), |a, b| a + b);
-        state.add_to_check_auth_shares(
-            x.par_iter()
-                .zip(shares.par_iter())
-                .map(|(x, s)| (*x, s.mac))
-                .collect::<Vec<(F, F)>>(),
-        );
+        Self::reconstruct(net, state, input, false)
+    }
+}
 
-        // Perform an auth check over opened input.
-        let to_check_auth_shares = state.drain_to_check_auth_shares();
-        let (opened_values, auth_shares): (Vec<F>, Vec<F>) = to_check_auth_shares
-            .iter()
-            .map(|(opened_value, auth_share)| (*opened_value, *auth_share))
-            .unzip();
-        OpenedAuthCheck::<F>::run(net, state, (opened_values, auth_shares));
+impl<F: Field> VectorReveal<F> {
+    pub(crate) fn reconstruct(
+        net: &mut Net,
+        state: &mut ArithCircState<F>,
+        shares: Vec<AuthShare<F>>,
+        check_key: bool,
+    ) -> Vec<F> {
+        state.with_authentication(|state| {
+            ExecBlindAuthCheck::check_pending(net, state, check_key);
 
-        x
+            let values = shares.iter().map(|s| s.value).collect();
+            let vals = net.atomic_broadcast_vector(&values);
+            let x: Vec<F> = reduce_columns_parallel(&vals, || F::zero(), |a, b| a + b);
+            let macs = shares.into_iter().map(|s| s.mac).collect();
+            assert!(OpenedAuthCheck::run(net, state, (x.clone(), macs)));
+            x
+        })
     }
 }
 
