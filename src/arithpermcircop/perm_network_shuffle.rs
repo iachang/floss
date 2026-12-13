@@ -36,6 +36,31 @@ impl<F: Field> PermNetworkShuffle<F> {
         }
     }
 
+    /// MSS14 K auth check on the network's output wires.
+    ///
+    /// Both parties must call this at the same point; `tau_out` is `Some` only for the permuter.
+    fn k_auth_check(
+        net: &mut Net,
+        state: &mut ArithPermCircState<F>,
+        permuter_id: usize,
+        t_out_auth: &[AuthShare<F>],
+        tau_out: Option<Vec<F>>,
+        l_out_auth: Vec<AuthShare<F>>,
+        k: AuthShare<F>,
+    ) {
+        let len = t_out_auth.len();
+        let tau_out_auth =
+            VectorInput::<F>::run(net, state.inner_mut(), (permuter_id, tau_out, Some(len)));
+        let k_t_out_auth =
+            VectorMul::<F>::run(net, state.inner_mut(), (t_out_auth.to_vec(), vec![k; len]));
+        let l_plus_k_t_out_auth =
+            VectorAdd::<F>::run(net, state.inner_mut(), (l_out_auth, k_t_out_auth));
+        let gamma_auth =
+            VectorSub::<F>::run(net, state.inner_mut(), (l_plus_k_t_out_auth, tau_out_auth));
+        let gamma = VectorReveal::<F>::run(net, state, gamma_auth);
+        assert!(gamma.iter().all(|g| g.is_zero()), "K auth check failed");
+    }
+
     /// Generate Mohassel et. al (2014) maliciously secure shuffle for auth inputs
     fn perm_network_shuffle_helper(
         net: &mut Net,
@@ -535,32 +560,19 @@ impl<F: Field> PermNetworkShuffle<F> {
                 (permuter_id, Some(combined_shares_a), None),
             );
 
-            // Perform K auth check
-            // Permuter assists with performing K auth check
-            // Permuter sends Tau vector to Sender, observe that alterting Tau will cause the K auth check to fail
-
+            // K auth check: the permuter inputs tau_out (never sends it in the clear).
             // E.g. uncomment these lines will fail auth check
             // let mut tau_vector = tau_vector.clone();
             // tau_vector[0] = tau_vector[0] + F::one();
-
-            net.send_to_party(1 - permuter_id, &tau_vector);
-
-            let k_auth_shares = VectorMul::<F>::run(
+            Self::k_auth_check(
                 net,
-                state.inner_mut(),
-                (
-                    combined_auth_shares_a.clone(),
-                    vec![k_a; combined_auth_shares_a.len()],
-                ),
+                state,
+                permuter_id,
+                &combined_auth_shares_a,
+                Some(tau_vector),
+                output_wires_coins_a_mac,
+                k_a,
             );
-            let gamma_auth_shares = VectorAdd::<F>::run(
-                net,
-                state.inner_mut(),
-                (output_wires_coins_a_mac, k_auth_shares),
-            );
-            VectorReveal::<F>::run(net, state, gamma_auth_shares);
-
-            // End K auth check
 
             let neg_output_wires_coins_a =
                 VectorNeg::<F>::run(net, state.inner_mut(), output_wires_coins_a);
@@ -579,34 +591,16 @@ impl<F: Field> PermNetworkShuffle<F> {
             let combined_auth_shares_a =
                 VectorInput::<F>::run(net, state.inner_mut(), (permuter_id, None, Some(n)));
 
-            // Perform K auth check
-            // Sender verifies K auth check
-            let combined_tau_vector = net.recv_from_party::<Vec<F>>(permuter_id);
-            let k_auth_shares = VectorMul::<F>::run(
+            // K auth check: same SPDZ calls as the permuter, with no tau_out of our own.
+            Self::k_auth_check(
                 net,
-                state.inner_mut(),
-                (
-                    combined_auth_shares_a.clone(),
-                    vec![k_a; combined_auth_shares_a.len()],
-                ),
+                state,
+                permuter_id,
+                &combined_auth_shares_a,
+                None,
+                output_wires_coins_a_mac,
+                k_a,
             );
-            let gamma_auth_shares = VectorAdd::<F>::run(
-                net,
-                state.inner_mut(),
-                (output_wires_coins_a_mac, k_auth_shares),
-            );
-            let gamma = VectorReveal::<F>::run(net, state, gamma_auth_shares); // Reveal gamma
-            let zero_check = gamma
-                .into_iter()
-                .zip(combined_tau_vector.into_iter())
-                .map(|(g, t)| g - t)
-                .collect::<Vec<F>>();
-
-            if !zero_check.iter().all(|z| z == &F::zero()) {
-                // Failure
-                assert!(false, "K auth check failed");
-            }
-            // End K auth check
 
             let neg_output_wires_coins_a =
                 VectorNeg::<F>::run(net, state.inner_mut(), output_wires_coins_a);
@@ -1134,32 +1128,19 @@ impl<F: Field> PermNetworkShuffle<F> {
                 (permuter_id, Some(combined_shares_a), None),
             );
 
-            // Perform K auth check
-            // Permuter assists with performing K auth check
-            // Permuter sends Tau vector to Sender, observe that alterting Tau will cause the K auth check to fail
-
+            // K auth check: the permuter inputs tau_out (never sends it in the clear).
             // E.g. uncomment these lines will fail auth check
             // let mut tau_vector = tau_vector.clone();
             // tau_vector[0] = tau_vector[0] + F::one();
-
-            net.send_to_party(1 - permuter_id, &tau_vector);
-
-            let k_auth_shares = VectorMul::<F>::run(
+            Self::k_auth_check(
                 net,
-                state.inner_mut(),
-                (
-                    combined_auth_shares_a.clone(),
-                    vec![k_a; combined_auth_shares_a.len()],
-                ),
+                state,
+                permuter_id,
+                &combined_auth_shares_a,
+                Some(tau_vector),
+                input_wires_coins_a_mac,
+                k_a,
             );
-            let gamma_auth_shares = VectorAdd::<F>::run(
-                net,
-                state.inner_mut(),
-                (input_wires_coins_a_mac, k_auth_shares),
-            );
-            VectorReveal::<F>::run(net, state, gamma_auth_shares);
-
-            // End K auth check
 
             let vector_neg_input_wires_coins_a =
                 VectorNeg::<F>::run(net, state.inner_mut(), input_wires_coins_a);
@@ -1178,34 +1159,16 @@ impl<F: Field> PermNetworkShuffle<F> {
             let combined_auth_shares_a =
                 VectorInput::<F>::run(net, state.inner_mut(), (permuter_id, None, Some(n)));
 
-            // Perform K auth check
-            // Sender verifies K auth check
-            let combined_tau_vector = net.recv_from_party::<Vec<F>>(permuter_id);
-            let k_auth_shares = VectorMul::<F>::run(
+            // K auth check: same SPDZ calls as the permuter, with no tau_out of our own.
+            Self::k_auth_check(
                 net,
-                state.inner_mut(),
-                (
-                    combined_auth_shares_a.clone(),
-                    vec![k_a; combined_auth_shares_a.len()],
-                ),
+                state,
+                permuter_id,
+                &combined_auth_shares_a,
+                None,
+                input_wires_coins_a_mac,
+                k_a,
             );
-            let gamma_auth_shares = VectorAdd::<F>::run(
-                net,
-                state.inner_mut(),
-                (input_wires_coins_a_mac, k_auth_shares),
-            );
-            let gamma = VectorReveal::<F>::run(net, state, gamma_auth_shares); // Reveal gamma
-            let zero_check = gamma
-                .into_iter()
-                .zip(combined_tau_vector.into_iter())
-                .map(|(g, t)| g - t)
-                .collect::<Vec<F>>();
-
-            if !zero_check.iter().all(|z| z == &F::zero()) {
-                // Failure
-                assert!(false, "K auth check failed");
-            }
-            // End K auth check
 
             let vector_neg_input_wires_coins_a =
                 VectorNeg::<F>::run(net, state.inner_mut(), input_wires_coins_a);
