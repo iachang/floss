@@ -4,22 +4,19 @@ use ark_std::rand::prelude::SliceRandom;
 use ark_std::rand::{SeedableRng, rngs::StdRng};
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::arithpermcircop::ShuffleVecType;
 
-/// Get a random RNG seeded by time
+/// Get a random RNG from the OS-seeded thread RNG
 pub fn get_random_rng() -> StdRng {
-    let time_seed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos() as u64;
-    StdRng::from_seed([time_seed as u8; 32])
+    let mut seed = [0u8; 32];
+    rand::RngCore::fill_bytes(&mut rand::rng(), &mut seed);
+    StdRng::from_seed(seed)
 }
 
 /// Get a pseduo-random RNG seeded by a given seed
 pub fn get_seeded_rng(seed: u64) -> StdRng {
-    StdRng::from_seed([seed as u8; 32])
+    StdRng::seed_from_u64(seed)
 }
 
 /// Get a random field element
