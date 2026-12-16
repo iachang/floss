@@ -104,11 +104,13 @@ impl<F: Field> PermNetworkShuffle<F> {
         let start_bytes_sent = net.stats().bytes_sent;
         let start_bytes_recv = net.stats().bytes_recv;
 
+        // Switch configuration: computed once here (offline) and reused online.
+        let mut permuter_switches: Vec<bool> = vec![];
         let inputted_switch_bits = if net.party_id() == permuter_id {
             let shuffle: ShuffleVecType = shuffle.clone().unwrap();
             let cfg = Config::for_permuting::<usize>(shuffle);
-            let switches = cfg.switches();
-            let switches_bits: Vec<F> = switches
+            permuter_switches = cfg.switches();
+            let switches_bits: Vec<F> = permuter_switches
                 .iter()
                 .enumerate()
                 .map(|s| if *(s.1) { F::one() } else { F::zero() })
@@ -514,8 +516,7 @@ impl<F: Field> PermNetworkShuffle<F> {
         let tau_vector_a = VectorReveal::<F>::run(net, state, vector_add_tau_a);
 
         let output = if net.party_id() == permuter_id {
-            let cfg = Config::for_permuting::<usize>(shuffle.clone().unwrap());
-            let switches = cfg.switches();
+            let switches = permuter_switches;
 
             let t_vector_rolled_a = roll_vector(t_vector_a.clone(), n, 1);
             let tau_vector_rolled_a = roll_vector(tau_vector_a.clone(), n, 1);
@@ -679,12 +680,14 @@ impl<F: Field> PermNetworkShuffle<F> {
         let start_bytes_recv = net.stats().bytes_recv;
         let start_bytes_sent = net.stats().bytes_sent;
 
+        // Switch configuration: computed once here (offline) and reused online.
+        let mut permuter_switches: Vec<bool> = vec![];
         let inputted_switch_bits = if net.party_id() == permuter_id {
             let shuffle: ShuffleVecType = shuffle.clone().unwrap();
 
             let cfg = Config::for_permuting::<usize>(shuffle);
-            let switches = cfg.switches();
-            let switches_bits: Vec<F> = switches
+            permuter_switches = cfg.switches();
+            let switches_bits: Vec<F> = permuter_switches
                 .iter()
                 .enumerate()
                 .map(|s| if *(s.1) { F::one() } else { F::zero() })
@@ -1080,10 +1083,7 @@ impl<F: Field> PermNetworkShuffle<F> {
         let tau_vector_a = VectorReveal::<F>::run(net, state, vector_add_tau_a);
 
         let output = if net.party_id() == permuter_id {
-            let shuffle: ShuffleVecType = shuffle.as_ref().unwrap().clone();
-
-            let cfg = Config::for_permuting::<usize>(shuffle);
-            let switches = cfg.switches();
+            let switches = permuter_switches;
 
             let t_vector_rolled_a = roll_vector(t_vector_a.clone(), n, 1);
             let tau_vector_rolled_a = roll_vector(tau_vector_a.clone(), n, 1);

@@ -76,9 +76,10 @@ impl Config {
         }
         let n = permutation.len();
         // two subnets: l and u
-        let inv_perm: Vec<usize> = (0..n)
-            .map(|i| permutation.iter().position(|&x| x == i).unwrap())
-            .collect();
+        let mut inv_perm: Vec<usize> = vec![0; n];
+        for (i, &p) in permutation.iter().enumerate() {
+            inv_perm[p] = i;
+        }
 
         let n = permutation.len();
         let u_size = n / 2;
