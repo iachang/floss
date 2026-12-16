@@ -1,5 +1,5 @@
 use crate::arithcircop::{ArithCircState, AuthTriple, UnauthTriple};
-use crate::arithcircprep::ArithCircPrep;
+use crate::arithcircprep::{ArithCircPrep, auth_coins_for_input_tuples, generate_input_tuples};
 use crate::net::Net;
 use crate::primitives::auth::AuthShare;
 use ark_ff::{Field, PrimeField};
@@ -638,8 +638,12 @@ impl<F: Field + PrimeField> ArithCircPrep<F> for SPDZArithCircPrep<F> {
         n_unauth_triples: usize,
         n_auth_triples: usize,
         _n_inversions: usize,
+        n_input_tuples: usize,
     ) -> ArithCircState<F> {
         let party = net.party_id();
+        // Extra coins, turned into input tuples at the end.
+        let n_auth_coins =
+            n_auth_coins + auth_coins_for_input_tuples(net.n_parties(), n_input_tuples);
 
         let dir = run_mascot_offline_and_get_dir::<F>(
             net,
@@ -701,6 +705,7 @@ impl<F: Field + PrimeField> ArithCircPrep<F> for SPDZArithCircPrep<F> {
         state.add_triples(triples);
         state.add_unauth_triples(unauth_triples);
         state.add_auth_coins(coins);
+        generate_input_tuples(net, &mut state, n_input_tuples);
         state
     }
 }
@@ -749,6 +754,7 @@ mod test {
                     n_unauth_triples,
                     n_auth_triples,
                     0,
+                    n_auth_coins,
                 );
 
                 // state.take_triples(1);
@@ -776,6 +782,7 @@ mod test {
                     n_unauth_triples,
                     n_auth_triples,
                     0,
+                    n_auth_coins,
                 );
 
                 // state.take_triples(1);

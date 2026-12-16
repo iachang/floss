@@ -1,5 +1,5 @@
 use crate::arithcircop::ArithCircState;
-use crate::arithcircprep::ArithCircPrep;
+use crate::arithcircprep::{ArithCircPrep, auth_coins_for_input_tuples, generate_input_tuples};
 use crate::net::Net;
 use crate::primitives::auth::AuthShare;
 use crate::utils::rng_utils::get_random_rng;
@@ -165,12 +165,15 @@ impl<F: Field> ArithCircPrep<F> for DummyArithCircPrep<F> {
         n_unauth_triples: usize,
         n_auth_triples: usize,
         n_inversions: usize,
+        n_input_tuples: usize,
     ) -> ArithCircState<F> {
         let mut state = ArithCircState::new(F::rand(&mut get_random_rng()));
         state.add_triples(self.generate_auth_triples(net, state.key_share(), n_auth_triples));
-        state.add_auth_coins(self.generate_auth_coins(net, state.key_share(), n_auth_coins));
+        let n_coins = n_auth_coins + auth_coins_for_input_tuples(net.n_parties(), n_input_tuples);
+        state.add_auth_coins(self.generate_auth_coins(net, state.key_share(), n_coins));
         state.add_unauth_triples(self.generate_unauth_triples(net, n_unauth_triples));
         state.add_inversions(self.generate_inversions(net, state.key_share(), n_inversions));
+        generate_input_tuples(net, &mut state, n_input_tuples);
         state
     }
 }

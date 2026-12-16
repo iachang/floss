@@ -55,6 +55,15 @@ pub type AuthTriple<F> = (AuthShare<F>, AuthShare<F>, AuthShare<F>);
 /// Type for unauthenticated triples
 pub type UnauthTriple<F> = (F, F, F);
 
+/// An input tuple: a share of a random mask `r`, and `r` itself for the party that owns it.
+#[derive(Clone, Copy, Debug)]
+pub struct InputTuple<F: Field> {
+    /// This party's authenticated share of the mask
+    pub share: AuthShare<F>,
+    /// The mask in the clear; `Some` only for the owner
+    pub mask: Option<F>,
+}
+
 /// Struct for Arithmetic Circuit State
 #[derive(Default)]
 pub struct ArithCircState<F: Field> {
@@ -63,7 +72,8 @@ pub struct ArithCircState<F: Field> {
     triples: Vec<AuthTriple<F>>,
     unauth_triples: Vec<UnauthTriple<F>>,
     inversions: Vec<(AuthShare<F>, AuthShare<F>)>,
-    to_check_auth_shares: Vec<(F, F)>, // (opened values, auth shares)
+    input_tuples: Vec<Vec<InputTuple<F>>>, // indexed by owner
+    to_check_auth_shares: Vec<(F, F)>,     // (opened values, auth shares)
     triples_used: usize,
     coins_used: usize,
 }
@@ -79,6 +89,7 @@ impl<F: Field> ArithCircState<F> {
             triples: Vec::new(),
             unauth_triples: Vec::new(),
             inversions: Vec::new(),
+            input_tuples: Vec::new(),
             to_check_auth_shares: Vec::new(),
         }
     }
@@ -161,6 +172,29 @@ impl<F: Field> ArithCircState<F> {
     pub fn take_inversions(&mut self, n: usize) -> Vec<(AuthShare<F>, AuthShare<F>)> {
         (0..n)
             .map(|_| self.inversions.pop().expect("No inversion left"))
+            .collect()
+    }
+
+    /// Add input tuples owned by `owner` (their `mask` is `Some` only at the owner).
+    pub fn add_input_tuples(
+        &mut self,
+        owner: usize,
+        tuples: impl IntoIterator<Item = InputTuple<F>>,
+    ) {
+        if self.input_tuples.len() <= owner {
+            self.input_tuples.resize_with(owner + 1, Vec::new);
+        }
+        self.input_tuples[owner].extend(tuples);
+    }
+
+    /// Take n input tuples owned by `owner`.
+    pub fn take_input_tuples(&mut self, owner: usize, n: usize) -> Vec<InputTuple<F>> {
+        let pool = self
+            .input_tuples
+            .get_mut(owner)
+            .expect("No input tuple left");
+        (0..n)
+            .map(|_| pool.pop().expect("No input tuple left"))
             .collect()
     }
 

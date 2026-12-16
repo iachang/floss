@@ -519,6 +519,7 @@ mod test {
                     0,
                     10 * n,
                     0,
+                    11 * n + 2,
                 );
 
                 let party0_auth_shares = generate_random_auth_shares(&mut state, n);
@@ -591,6 +592,7 @@ mod test {
                     0,
                     10 * n,
                     0,
+                    11 * n + 2,
                 );
 
                 let party1_auth_shares = generate_random_auth_shares(&mut state, n);
@@ -714,6 +716,7 @@ mod test {
                     160 * n,
                     160 * n,
                     0,
+                    160 * n + 2,
                 );
 
                 let party0_auth_shares = generate_random_auth_shares(&mut state, n);
@@ -768,6 +771,7 @@ mod test {
                     160 * n,
                     160 * n,
                     0,
+                    160 * n + 2,
                 );
 
                 let party1_auth_shares = generate_random_auth_shares(&mut state, n);
@@ -873,6 +877,7 @@ mod test {
                     160 * n,
                     160 * n,
                     0,
+                    160 * n + 2,
                 );
 
                 let party0_auth_shares = generate_random_auth_shares(&mut state, n);
@@ -925,6 +930,7 @@ mod test {
                     160 * n,
                     160 * n,
                     0,
+                    160 * n + 2,
                 );
 
                 let party1_auth_shares = generate_random_auth_shares(&mut state, n);

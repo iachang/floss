@@ -101,7 +101,7 @@ mod test {
                 let mut net = Net::init_from_file(filename, 0);
 
                 let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 4 * n, 0, n, 0);
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 4 * n, 0, n, 0, 4 * n);
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
 
@@ -126,7 +126,7 @@ mod test {
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 1);
                 let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 4 * n, 0, n, 0);
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 4 * n, 0, n, 0, 4 * n);
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
 
@@ -204,8 +204,15 @@ mod test {
             let mac_shares_party0 = mac_shares.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 0);
-                let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 4 * n, 4 * n, 0, 2 * n + 1, 0);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(
+                    &mut net,
+                    4 * n,
+                    4 * n,
+                    0,
+                    2 * n + 1,
+                    0,
+                    4 * n,
+                );
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
 
@@ -245,8 +252,15 @@ mod test {
             let mac_shares_party1 = mac_shares.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 1);
-                let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 4 * n, 4 * n, 0, 2 * n + 1, 0);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(
+                    &mut net,
+                    4 * n,
+                    4 * n,
+                    0,
+                    2 * n + 1,
+                    0,
+                    4 * n,
+                );
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
 

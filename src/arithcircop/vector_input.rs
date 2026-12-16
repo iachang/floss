@@ -5,7 +5,7 @@ use crate::{
     arithcircop::{ArithCircOp, ArithCircState, vector_shift_by_vector::VectorShiftByVector},
     net::Net,
     primitives::auth::AuthShare,
-    utils::vector_utils::{elementwise_ref, reduce_columns_parallel},
+    utils::vector_utils::elementwise_ref,
 };
 
 /// Arithmetic circuit operations, vanilla SPDZ.
@@ -24,7 +24,7 @@ impl<F: Field> VectorInput<F> {
 
 /// Take multiple inputs from `party` in parallel.
 ///
-/// Consumes `values.len()` random coins.
+/// Consumes `values.len()` input tuples owned by `party`.
 /// When `values` is None (for non-input parties), the length must be provided as `n`.
 impl<F: Field> ArithCircOp<F> for VectorInput<F> {
     type In = (usize, Option<Vec<F>>, Option<usize>); // inputting party id, values, number of values
@@ -42,25 +42,17 @@ impl<F: Field> ArithCircOp<F> for VectorInput<F> {
             return vec![];
         }
 
-        // Take coins for all inputs
-        let mask_shares: Vec<AuthShare<F>> = state.take_auth_coins(checked_n);
+        // Pop preprocessed input tuples: shares of masks r, with r known to the inputting party.
+        let tuples = state.take_input_tuples(inputting_party, checked_n);
+        let mask_shares: Vec<AuthShare<F>> = tuples.par_iter().map(|t| t.share).collect();
+        let masks: Option<Vec<F>> = tuples.iter().map(|t| t.mask).collect();
 
-        // Collect all mask values to send to the party
-        let mask_values: Vec<F> = mask_shares.par_iter().map(|share| share.value).collect();
-
-        // Send all mask values to the party and get the sum
-        let masks = net.all_send_vector_to_party(inputting_party, &mask_values);
-
-        // Sum all of the parties' values
-        let mask_sums = masks
-            .as_ref()
-            .map(|m| reduce_columns_parallel(m, || F::zero(), |a, b| a + b));
-
-        // Calculate shifts for all values
+        // The inputting party broadcasts x - r for each value
         let shifts = net.all_recv_vector_from_party(
             inputting_party,
-            mask_sums.map(|mask_sums| {
-                vec![elementwise_ref(&values.unwrap(), &mask_sums, |a, b| a - b); net.n_parties()]
+            values.map(|values| {
+                let masks = masks.expect("only the owner of the input tuples can input values");
+                vec![elementwise_ref(&values, &masks, |a, b| a - b); net.n_parties()]
             }),
         );
 
@@ -110,7 +102,7 @@ mod test {
             let mac_shares_party0 = mac_shares.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 0);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0, 1);
                 mac_shares_party0.lock().unwrap().push(state.key_share());
                 let output_temp_p0 = VectorInput::<Fr>::run(
                     &mut net,
@@ -127,7 +119,7 @@ mod test {
             let mac_shares_party1 = mac_shares.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 1);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0, 1);
                 mac_shares_party1.lock().unwrap().push(state.key_share());
                 let output_temp_p1 =
                     VectorInput::<Fr>::run(&mut net, &mut state, (input_party, None, Some(1)));
@@ -175,7 +167,8 @@ mod test {
             let mac_shares_party0 = mac_shares.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 0);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 2 * n, 0, 0, 0);
+                let mut state =
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 2 * n, 0, 0, 0, 2 * n);
 
                 // Test individual inputs - we'll use vector_input with single elements
                 let individual_results: Vec<AuthShare<Fr>> = test_values_party0
@@ -212,7 +205,8 @@ mod test {
             let mac_shares_party1 = mac_shares.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 1);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 2 * n, 0, 0, 0);
+                let mut state =
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 2 * n, 0, 0, 0, 2 * n);
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
 

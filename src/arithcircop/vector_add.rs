@@ -74,7 +74,7 @@ mod test {
         let filename = f.path().to_str().unwrap();
         let mut net = Net::init_from_file(filename, 0);
 
-        let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 0, 0, 0, 0);
+        let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 0, 0, 0, 0, 0);
         let expected_output = elementwise_ref(&v1, &v2, |a, b| a + b);
 
         let output = VectorAdd::<Fr>::run(&mut net, &mut state, (v1, v2));

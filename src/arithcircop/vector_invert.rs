@@ -115,7 +115,7 @@ mod test {
             let outputs_party0 = outputs.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 0);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, n, 8 * n, 0, 1);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, n, 8 * n, 0, 1, n);
 
                 let party0_auth_shares = generate_random_auth_shares(&mut state, n);
 
@@ -132,7 +132,7 @@ mod test {
             let outputs_party1 = outputs.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 1);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, n, 8 * n, 0, 1);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, n, 8 * n, 0, 1, n);
 
                 let party1_auth_shares = generate_random_auth_shares(&mut state, n);
 

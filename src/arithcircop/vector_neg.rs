@@ -56,7 +56,7 @@ mod test {
         let filename = f.path().to_str().unwrap();
         let mut net = Net::init_from_file(filename, 0);
 
-        let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 0, 0, 0, 0);
+        let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 0, 0, 0, 0, 0);
         let a = vec![AuthShare {
             value: Fr::rand(&mut get_random_rng()),
             mac: Fr::rand(&mut get_random_rng()),

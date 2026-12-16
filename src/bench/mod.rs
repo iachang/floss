@@ -94,6 +94,8 @@ mod bench_impl {
 
         let num_auth_triples_dummy = 10 * n * ((n as f64).log2() as usize + 1);
         let num_auth_coins_dummy = 10 * n * ((n as f64).log2() as usize + 1);
+        // Input tuples per party (upper bound): switch bits + beta
+        let num_input_tuples = n * ((n as f64).log2() as usize + 1) + 1;
 
         let shuffle_input = get_random_permutation_usize(n);
 
@@ -125,6 +127,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -134,6 +137,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -210,6 +214,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -219,6 +224,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -290,6 +296,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -299,6 +306,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -336,6 +344,8 @@ mod bench_impl {
 
         let num_auth_triples_dummy = 10 * n * ((n as f64).log2() as usize + 1);
         let num_auth_coins_dummy = 10 * n * ((n as f64).log2() as usize + 1);
+        // Input tuples per party (upper bound): switch bits + t_out + tau_out + beta
+        let num_input_tuples = n * ((n as f64).log2() as usize + 1) + 2 * n + 1;
 
         let shuffle_input = get_random_permutation_usize(n);
 
@@ -367,6 +377,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -376,6 +387,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -470,6 +482,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -479,6 +492,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -569,6 +583,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -578,6 +593,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -627,6 +643,8 @@ mod bench_impl {
         // let num_auth_coins_dummy = 10 * n;
         let num_auth_triples_dummy = num_auth_triples;
         let num_auth_coins_dummy = num_auth_coins;
+        // Input tuples per party (upper bound): switch bits + a, b vectors + k values + beta
+        let num_input_tuples = n * ((n as f64).log2() as usize + 1) + 2 * n * num_shuffle_tuples + 2 * num_shuffle_tuples + 1;
 
         // to be inputted
         let shuffle_input = get_random_permutation_usize(n);
@@ -651,6 +669,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -660,6 +679,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
                 let spdz_prep_time = time_start.elapsed();
@@ -754,6 +774,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -763,6 +784,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
                 let spdz_prep_time = time_start.elapsed();
@@ -844,6 +866,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -853,6 +876,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -919,6 +943,8 @@ mod bench_impl {
         // let num_auth_coins_dummy = 5 * num_bits * n * ((n as f64).log2() as usize + 1);
         let num_auth_triples_dummy = num_auth_triples;
         let num_auth_coins_dummy = num_auth_coins;
+        // Input tuples per party (upper bound): input bits + switch bits of 4 shuffles per bit + beta
+        let num_input_tuples = num_bits * n + 4 * num_bits * n * ((n as f64).log2() as usize + 1) + 1;
 
         let random_input =
             get_random_vector_bounded_usize(rand::rng().random_range(0..u64::MAX), low, high, n);
@@ -947,6 +973,7 @@ mod bench_impl {
                     0,
                     num_auth_triples_dummy,
                     0,
+                    num_input_tuples,
                 )
             } else {
                 SPDZArithCircPrep::<Fr64>::new().run(
@@ -956,6 +983,7 @@ mod bench_impl {
                     0,
                     num_auth_triples,
                     0,
+                    num_input_tuples,
                 )
             };
             let spdz_prep_time = time_start.elapsed();
@@ -1060,6 +1088,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     );
                 
                 let spdz_prep_time = time_start.elapsed();
@@ -1133,7 +1162,7 @@ mod bench_impl {
 
                 dbg!("start circ prep");
                 let mut state = 
-                    DummyArithCircPrep::<Fr64>::new().run(&mut net, 0, num_auth_coins_dummy, 0, num_auth_triples_dummy, 0);
+                    DummyArithCircPrep::<Fr64>::new().run(&mut net, 0, num_auth_coins_dummy, 0, num_auth_triples_dummy, 0, num_input_tuples);
                 dbg!("end circ prep");
 
 
@@ -1207,6 +1236,8 @@ mod bench_impl {
         // let num_auth_coins_dummy = 5 * num_bits * n * ((n as f64).log2() as usize + 1);
         let num_auth_triples_dummy = num_auth_triples;
         let num_auth_coins_dummy = num_auth_coins;
+        // Input tuples per party (upper bound): input bits + per bit (2 tuple sets as permuter, 2 as the other party) + beta
+        let num_input_tuples = num_bits * n + num_bits * (2 * n * ((n as f64).log2() as usize + 1) + 8 * n + 16) + 1;
 
         // to be inputted
         let random_shuffles_a_p0 = (0..num_bits)
@@ -1292,6 +1323,7 @@ mod bench_impl {
                     0,
                     num_auth_triples_dummy,
                     0,
+                    num_input_tuples,
                 )
             } else {
                 SPDZArithCircPrep::<Fr64>::new().run(
@@ -1301,6 +1333,7 @@ mod bench_impl {
                     0,
                     num_auth_triples,
                     0,
+                    num_input_tuples,
                 )
             };
             let spdz_prep_time = time_start.elapsed();
@@ -1455,6 +1488,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr64>::new().run(
@@ -1464,6 +1498,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
                 let spdz_prep_time = time_start.elapsed();
@@ -1551,6 +1586,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr64>::new().run(
@@ -1560,6 +1596,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
                 dbg!("end circ prep");
@@ -1677,6 +1714,8 @@ mod bench_impl {
 
         let num_auth_triples_dummy = num_auth_triples; // same since no shuffle tuples are generated
         let num_auth_coins_dummy = num_auth_coins;
+        // Input tuples per party (upper bound): input bits + per bit 4 shuffles as permuter (switch bits, t_out, tau_out) + beta
+        let num_input_tuples = num_bits * n + 4 * num_bits * (n * ((n as f64).log2() as usize + 1) + 2 * n) + 1;
 
         let mut f = NamedTempFile::new().unwrap();
         let port = 8000 + rand::rng().random_range(0..2000);
@@ -1698,6 +1737,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr64>::new().run(
@@ -1707,6 +1747,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -1844,6 +1885,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr64>::new().run(
@@ -1853,6 +1895,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
 
@@ -1967,6 +2010,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
+                        num_input_tuples,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr64>::new().run(
@@ -1976,6 +2020,7 @@ mod bench_impl {
                         0,
                         num_auth_triples,
                         0,
+                        num_input_tuples,
                     )
                 };
                 dbg!("end circ prep");

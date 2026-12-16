@@ -282,7 +282,7 @@ mod test {
                 let mut net = Net::init_from_file(filename, 0);
 
                 let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 3 * n, 0, 2 * n, 0);
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 3 * n, 0, 2 * n, 0, 3 * n);
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
                 let party0_auth_shares = generate_random_auth_shares(&mut state, n);
@@ -316,7 +316,7 @@ mod test {
                 let mut net = Net::init_from_file(filename, 1);
 
                 let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 3 * n, 0, 2 * n, 0);
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * n, 3 * n, 0, 2 * n, 0, 3 * n);
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
 
@@ -444,6 +444,7 @@ mod test {
                     0,
                     2 * dim * n,
                     0,
+                    3 * dim * n,
                 );
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
@@ -484,6 +485,7 @@ mod test {
                     0,
                     2 * dim * n,
                     0,
+                    3 * dim * n,
                 );
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
@@ -609,6 +611,7 @@ mod test {
                     0,
                     5 * num_shuffle_tuples * n,
                     0,
+                    5 * num_shuffle_tuples * n + 2,
                 );
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
@@ -656,6 +659,7 @@ mod test {
                     0,
                     5 * num_shuffle_tuples * n,
                     0,
+                    5 * num_shuffle_tuples * n + 2,
                 );
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
@@ -961,6 +965,7 @@ mod test {
                     0,
                     150 * num_shuffle_tuples * n,
                     0,
+                    100 * num_shuffle_tuples * n + 2,
                 );
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
@@ -1011,6 +1016,7 @@ mod test {
                     0,
                     150 * num_shuffle_tuples * n,
                     0,
+                    100 * num_shuffle_tuples * n + 2,
                 );
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
@@ -1318,6 +1324,7 @@ mod test {
                     0,
                     150 * num_shuffle_tuples * n,
                     0,
+                    100 * num_shuffle_tuples * n + 2,
                 );
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
@@ -1368,6 +1375,7 @@ mod test {
                     0,
                     150 * num_shuffle_tuples * n,
                     0,
+                    100 * num_shuffle_tuples * n + 2,
                 );
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());

@@ -2033,6 +2033,7 @@ mod tests {
                     0,
                     150 * n * num_shuffle_tuples,
                     0,
+                    100 * n * num_shuffle_tuples + 2,
                 );
 
                 mac_shares_party0.lock().unwrap().push(state.key_share());
@@ -2108,6 +2109,7 @@ mod tests {
                     0,
                     150 * n * num_shuffle_tuples,
                     0,
+                    100 * n * num_shuffle_tuples + 2,
                 );
 
                 mac_shares_party1.lock().unwrap().push(state.key_share());
@@ -2338,41 +2340,47 @@ mod tests {
         writeln!(f, "127.0.0.1:{}", port + 1).unwrap();
         let filename = f.path().to_str().unwrap();
 
-        let run_party = |party: usize,
-                         bits_for: Option<Vec<usize>>,
-                         inv_for: Option<Vec<usize>>| {
-            let mut net = Net::init_from_file(filename, party);
-            let mut state =
-                DummyArithCircPrep::<Fr>::new().run(&mut net, 4 * n, 100 * n + 2, 0, 150 * n, 0);
-            // The dummy prep's auth coins are all zero, which makes the MSS14 masks and the
-            // K auth check trivial. Add random authenticated coins; they are taken first.
-            let alpha: Fr = net.atomic_broadcast(&state.key_share()).iter().sum();
-            let mut rng = get_random_rng();
-            state.add_auth_coins((0..100 * n + 2).map(|_| {
-                let value = Fr::rand(&mut rng);
-                AuthShare {
-                    value,
-                    mac: alpha * value,
-                }
-            }));
+        let run_party =
+            |party: usize, bits_for: Option<Vec<usize>>, inv_for: Option<Vec<usize>>| {
+                let mut net = Net::init_from_file(filename, party);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(
+                    &mut net,
+                    4 * n,
+                    100 * n + 2,
+                    0,
+                    150 * n,
+                    0,
+                    100 * n + 2,
+                );
+                // The dummy prep's auth coins are all zero, which makes the MSS14 masks and the
+                // K auth check trivial. Add random authenticated coins; they are taken first.
+                let alpha: Fr = net.atomic_broadcast(&state.key_share()).iter().sum();
+                let mut rng = get_random_rng();
+                state.add_auth_coins((0..100 * n + 2).map(|_| {
+                    let value = Fr::rand(&mut rng);
+                    AuthShare {
+                        value,
+                        mac: alpha * value,
+                    }
+                }));
 
-            let input = |shuffle: Option<Vec<usize>>| ShuffleTupleInput {
-                shuffle_id: "shuffle1".to_string(),
-                shuffle,
-                n,
-                num_shuffle_tuples: 1,
-                with_inverse: true,
+                let input = |shuffle: Option<Vec<usize>>| ShuffleTupleInput {
+                    shuffle_id: "shuffle1".to_string(),
+                    shuffle,
+                    n,
+                    num_shuffle_tuples: 1,
+                    with_inverse: true,
+                };
+                let mut prep = PermNetworkArithPermCircPrep::<Fr>::new();
+                let switch_bits =
+                    prep.input_and_check_switch_bits(&mut net, &mut state, &input(bits_for));
+                prep.generate_inverse_shuffle_tuples_helper(
+                    &mut net,
+                    &mut state,
+                    &input(inv_for),
+                    switch_bits,
+                );
             };
-            let mut prep = PermNetworkArithPermCircPrep::<Fr>::new();
-            let switch_bits =
-                prep.input_and_check_switch_bits(&mut net, &mut state, &input(bits_for));
-            prep.generate_inverse_shuffle_tuples_helper(
-                &mut net,
-                &mut state,
-                &input(inv_for),
-                switch_bits,
-            );
-        };
 
         std::panic::catch_unwind(|| {
             rayon::scope(|s| {

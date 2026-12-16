@@ -1315,6 +1315,7 @@ mod test {
                     20 * n,
                     80 * n,
                     0,
+                    80 * n + 2,
                 );
 
                 let party0_auth_shares = generate_random_auth_shares(&mut state, n);
@@ -1383,6 +1384,7 @@ mod test {
                     20 * n,
                     80 * n,
                     0,
+                    80 * n + 2,
                 );
 
                 let party1_auth_shares = generate_random_auth_shares(&mut state, n);

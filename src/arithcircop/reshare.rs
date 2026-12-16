@@ -85,7 +85,7 @@ mod test {
             let output_party0 = output_shared.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 0);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0, 1);
                 let output_temp_p0 = Reshare::<Fr>::run(
                     &mut net,
                     &mut state,
@@ -106,7 +106,7 @@ mod test {
             let output_party1 = output_shared.clone();
             s.spawn(move |_| {
                 let mut net = Net::init_from_file(filename, 1);
-                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0);
+                let mut state = DummyArithCircPrep::<Fr>::new().run(&mut net, 0, 1, 0, 0, 0, 1);
                 let output_temp_p1 =
                     Reshare::<Fr>::run(&mut net, &mut state, (sharing_party, None));
                 {

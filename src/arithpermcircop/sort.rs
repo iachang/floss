@@ -421,7 +421,7 @@ mod test {
                 let mut net = Net::init_from_file(filename, 0);
 
                 let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * 5, 2 * 5, 0, 2 * 5, 0);
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * 5, 2 * 5, 0, 2 * 5, 0, 2 * 5);
 
                 let party0_key_shares =
                     VectorInput::<Fr>::run(&mut net, &mut state, (0, Some(keys), None));
@@ -451,7 +451,7 @@ mod test {
                 let mut net = Net::init_from_file(filename, 1);
 
                 let mut state =
-                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * 5, 2 * 5, 0, 2 * 5, 0);
+                    DummyArithCircPrep::<Fr>::new().run(&mut net, 2 * 5, 2 * 5, 0, 2 * 5, 0, 2 * 5);
 
                 let party1_key_shares =
                     VectorInput::<Fr>::run(&mut net, &mut state, (0, None, Some(n)));
@@ -552,6 +552,7 @@ mod test {
                     0,
                     num_bits * 100 * n,
                     0,
+                    num_bits * 100 * n + 2,
                 );
 
                 // Generate arithmetic permutation circuit state with shuffle tuples
@@ -659,6 +660,7 @@ mod test {
                     0,
                     num_bits * 100 * n,
                     0,
+                    num_bits * 100 * n + 2,
                 );
                 // Generate arithmetic permutation circuit state with shuffle tuples
                 let shuffle_tuples_a_p0 = (0..2 * num_bits + 1)
@@ -798,6 +800,7 @@ mod test {
                     num_bits * 160 * n,
                     num_bits * 450 * n,
                     0,
+                    num_bits * 350 * n + 2,
                 );
 
                 let mut arith_perm_circ_prep = DummyArithPermCircPrep::<Fr>::new();
@@ -860,6 +863,7 @@ mod test {
                     num_bits * 160 * n,
                     num_bits * 450 * n,
                     0,
+                    num_bits * 350 * n + 2,
                 );
 
                 let mut arith_perm_circ_prep = DummyArithPermCircPrep::<Fr>::new();
@@ -955,6 +959,7 @@ mod test {
                     num_bits * 160 * n,
                     num_bits * 450 * n,
                     0,
+                    num_bits * 350 * n + 2,
                 );
 
                 let mut arith_perm_circ_prep = DummyArithPermCircPrep::<Fr>::new();
@@ -1011,6 +1016,7 @@ mod test {
                     num_bits * 160 * n,
                     num_bits * 450 * n,
                     0,
+                    num_bits * 350 * n + 2,
                 );
 
                 let mut arith_perm_circ_prep = DummyArithPermCircPrep::<Fr>::new();
