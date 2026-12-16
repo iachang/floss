@@ -2,8 +2,8 @@ use ark_ff::Field;
 
 use crate::{
     arithcircop::{
-        ArithCircOp, vector_add::VectorAdd, vector_input::VectorInput, vector_mul::VectorMul,
-        vector_neg::VectorNeg, vector_shift::VectorShift, vector_sub::VectorSub,
+        ArithCircOp, vector_add::VectorAdd, vector_mul::VectorMul, vector_neg::VectorNeg,
+        vector_shift::VectorShift, vector_sub::VectorSub,
     },
     arithpermcircop::{
         ArithPermCircOp, ArithPermCircState, apply_perm::ApplyPerm, unapply_perm::UnapplyPerm,
@@ -25,11 +25,13 @@ pub fn generate_bit_permutation<F: Field>(
         VectorShift::<F>::run(net, state.inner_mut(), (negated_input, F::one())); // need to negate the authShare, and then shift by 1
     let one_track_shares = input;
 
-    let mut s_prefix_sum = VectorInput::<F>::run(
-        net,
-        state.inner_mut(),
-        (0, Some(vec![F::one().neg()]), Some(1)),
-    )[0];
+    // Authenticated public -1 (ranks are 0-indexed), not a party-chosen input.
+    let public_zero = AuthShare {
+        value: F::zero(),
+        mac: F::zero(),
+    };
+    let mut s_prefix_sum =
+        VectorShift::<F>::run(net, state.inner_mut(), (vec![public_zero], F::one().neg()))[0];
     let mut s_zero_shares = vec![];
     let mut s_one_shares = vec![];
 
