@@ -82,11 +82,21 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
 
         let time_start = Instant::now();
         println!("time start: {:?}", Instant::now());
-        let regular_shares =
-            self.generate_regular_shuffle_tuples_helper(net, state.inner_mut(), shuffle_tuple);
+        // Input and check the switch bits once; the inverse tuples reuse the same sharings.
+        let switch_bits = self.input_and_check_switch_bits(net, state.inner_mut(), shuffle_tuple);
+        let regular_shares = self.generate_regular_shuffle_tuples_helper(
+            net,
+            state.inner_mut(),
+            shuffle_tuple,
+            switch_bits.clone(),
+        );
         println!("time end: {:?}", time_start.elapsed());
-        let inverse_shares =
-            self.generate_inverse_shuffle_tuples_helper(net, state.inner_mut(), shuffle_tuple);
+        let inverse_shares = self.generate_inverse_shuffle_tuples_helper(
+            net,
+            state.inner_mut(),
+            shuffle_tuple,
+            switch_bits,
+        );
         dbg!("got here");
         let k_vals = if net.party_id() == permuter_id {
             Some(generate_random_vector::<F>(num_shuffle_tuples))
@@ -181,8 +191,13 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
             1 - net.party_id()
         };
 
-        let regular_shares =
-            self.generate_regular_shuffle_tuples_helper(net, state.inner_mut(), shuffle_tuple);
+        let switch_bits = self.input_and_check_switch_bits(net, state.inner_mut(), shuffle_tuple);
+        let regular_shares = self.generate_regular_shuffle_tuples_helper(
+            net,
+            state.inner_mut(),
+            shuffle_tuple,
+            switch_bits,
+        );
 
         let k_vals = if net.party_id() == permuter_id {
             Some(generate_random_vector::<F>(num_shuffle_tuples))
@@ -220,20 +235,19 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
         );
     }
 
-    /// Generate shuffle tuples for a given shuffle tuple input
-    pub fn generate_regular_shuffle_tuples_helper(
+    /// Step 1-2: the permuter inputs its switch bits and both parties check they are bits.
+    /// Forward and inverse tuples of one permutation id reuse these same sharings.
+    pub fn input_and_check_switch_bits(
         &mut self,
         net: &mut Net,
         state: &mut ArithCircState<F>,
         shuffle_tuple: &ShuffleTupleInput,
-    ) -> Vec<ShuffleTupleTest<F>> {
+    ) -> Vec<AuthShare<F>> {
         let permuter_id = if shuffle_tuple.shuffle.is_some() {
             net.party_id()
         } else {
             1 - net.party_id()
         };
-
-        let num_shuffle_tuples = shuffle_tuple.num_shuffle_tuples;
 
         let inputted_switch_bits = if net.party_id() == permuter_id {
             let shuffle: ShuffleVecType = shuffle_tuple.shuffle.as_ref().unwrap().clone();
@@ -264,6 +278,28 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
         let z = VectorReveal::<F>::run(net, state, eq);
 
         assert!(z.iter().all(|z| z.is_zero()), "Vector Bit Check failed");
+        inputted_switch_bits
+    }
+
+    /// Generate shuffle tuples for a given shuffle tuple input
+    pub fn generate_regular_shuffle_tuples_helper(
+        &mut self,
+        net: &mut Net,
+        state: &mut ArithCircState<F>,
+        shuffle_tuple: &ShuffleTupleInput,
+        inputted_switch_bits: Vec<AuthShare<F>>,
+    ) -> Vec<ShuffleTupleTest<F>> {
+        let permuter_id = if shuffle_tuple.shuffle.is_some() {
+            net.party_id()
+        } else {
+            1 - net.party_id()
+        };
+
+        let num_shuffle_tuples = shuffle_tuple.num_shuffle_tuples;
+
+        // 1 - b for each checked switch bit b (local, no communication).
+        let neg_bits = VectorNeg::<F>::run(net, state, inputted_switch_bits.clone());
+        let one_minus_bits = VectorShift::<F>::run(net, state, (neg_bits, F::one()));
 
         // Step 3: create the perm network circuit
         let input_wires = (0..shuffle_tuple.n).collect::<Vec<usize>>();
@@ -1163,6 +1199,7 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
         net: &mut Net,
         state: &mut ArithCircState<F>,
         shuffle_tuple: &ShuffleTupleInput,
+        inputted_switch_bits: Vec<AuthShare<F>>,
     ) -> Vec<ShuffleTupleTest<F>> {
         let permuter_id = if shuffle_tuple.shuffle.is_some() {
             net.party_id()
@@ -1172,35 +1209,9 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
 
         let num_shuffle_tuples = shuffle_tuple.num_shuffle_tuples;
 
-        let inputted_switch_bits = if net.party_id() == permuter_id {
-            let shuffle: ShuffleVecType = shuffle_tuple.shuffle.as_ref().unwrap().clone();
-
-            let cfg = Config::for_permuting::<usize>(shuffle);
-            let switches = cfg.switches();
-            let switches_bits: Vec<F> = switches
-                .iter()
-                .enumerate()
-                .map(|s| if *(s.1) { F::one() } else { F::zero() })
-                .collect();
-
-            VectorInput::<F>::run(net, state, (permuter_id, Some(switches_bits), None))
-        } else {
-            let cfg = Config::for_permuting::<usize>((0..shuffle_tuple.n).collect::<Vec<usize>>());
-            let num_switches = cfg.switches().len();
-            VectorInput::<F>::run(net, state, (permuter_id, None, Some(num_switches)))
-        };
-
-        // Step 2: check the bits.
+        // 1 - b for each checked switch bit b (local, no communication).
         let neg_bits = VectorNeg::<F>::run(net, state, inputted_switch_bits.clone());
         let one_minus_bits = VectorShift::<F>::run(net, state, (neg_bits, F::one()));
-        let eq = VectorMul::<F>::run(
-            net,
-            state,
-            (inputted_switch_bits.clone(), one_minus_bits.clone()),
-        );
-        let z = VectorReveal::<F>::run(net, state, eq);
-
-        assert!(z.iter().all(|z| z.is_zero()), "Vector Bit Check failed");
 
         // Step 3: create the perm network circuit
         let input_wires = (0..shuffle_tuple.n).collect::<Vec<usize>>();
@@ -1963,6 +1974,7 @@ impl<F: Field> ArithPermCircPrep<F> for PermNetworkArithPermCircPrep<F> {
 
 #[cfg(test)]
 mod tests {
+    use ark_ff::UniformRand;
     use rand::Rng;
 
     use super::*;
@@ -1970,6 +1982,7 @@ mod tests {
         arithcircop::{ArithCircOp, opened_auth_check::OpenedAuthCheck},
         arithcircprep::{ArithCircPrep, dummy::DummyArithCircPrep},
         utils::rng_utils::get_random_permutation_usize,
+        utils::rng_utils::get_random_rng,
         utils::rng_utils::local_shuffle_vector,
         utils::rng_utils::local_unshuffle_vector,
     };
@@ -2042,10 +2055,16 @@ mod tests {
 
                 // Generate arithmetic permutation circuit state with shuffle tuples
                 let mut arith_perm_circ_prep = PermNetworkArithPermCircPrep::<Fr>::new();
+                let switch_bits = arith_perm_circ_prep.input_and_check_switch_bits(
+                    &mut net,
+                    &mut state,
+                    &shuffle_tuple_input,
+                );
                 let shuffle_tuple = arith_perm_circ_prep.generate_regular_shuffle_tuples_helper(
                     &mut net,
                     &mut state,
                     &shuffle_tuple_input,
+                    switch_bits.clone(),
                 );
 
                 let shuffle_tuple_inv = arith_perm_circ_prep
@@ -2053,6 +2072,7 @@ mod tests {
                         &mut net,
                         &mut state,
                         &shuffle_tuple_inv_input,
+                        switch_bits,
                     );
 
                 // Flushing the auth share check queue should pass
@@ -2109,10 +2129,16 @@ mod tests {
 
                 // Generate arithmetic permutation circuit state with shuffle tuples
                 let mut arith_perm_circ_prep = PermNetworkArithPermCircPrep::<Fr>::new();
+                let switch_bits = arith_perm_circ_prep.input_and_check_switch_bits(
+                    &mut net,
+                    &mut state,
+                    &shuffle_tuple_input,
+                );
                 let shuffle_tuple = arith_perm_circ_prep.generate_regular_shuffle_tuples_helper(
                     &mut net,
                     &mut state,
                     &shuffle_tuple_input,
+                    switch_bits.clone(),
                 );
 
                 let shuffle_tuple_inv = arith_perm_circ_prep
@@ -2120,6 +2146,7 @@ mod tests {
                         &mut net,
                         &mut state,
                         &shuffle_tuple_inv_input,
+                        switch_bits,
                     );
 
                 // Flushing the auth share check queue should pass
@@ -2299,5 +2326,77 @@ mod tests {
                 )
             );
         }
+    }
+
+    /// Runs the inverse helper with switch bits input and checked for `bits_for`, while the
+    /// permuter builds its inverse tuples for `inv_for`. Returns whether a party panicked.
+    fn inverse_helper_panics(bits_for: Vec<usize>, inv_for: Vec<usize>) -> bool {
+        let n = bits_for.len();
+        let mut f = NamedTempFile::new().unwrap();
+        let port = 8000 + rand::rng().random_range(0..2000);
+        writeln!(f, "127.0.0.1:{}", port).unwrap();
+        writeln!(f, "127.0.0.1:{}", port + 1).unwrap();
+        let filename = f.path().to_str().unwrap();
+
+        let run_party = |party: usize,
+                         bits_for: Option<Vec<usize>>,
+                         inv_for: Option<Vec<usize>>| {
+            let mut net = Net::init_from_file(filename, party);
+            let mut state =
+                DummyArithCircPrep::<Fr>::new().run(&mut net, 4 * n, 100 * n + 2, 0, 150 * n, 0);
+            // The dummy prep's auth coins are all zero, which makes the MSS14 masks and the
+            // K auth check trivial. Add random authenticated coins; they are taken first.
+            let alpha: Fr = net.atomic_broadcast(&state.key_share()).iter().sum();
+            let mut rng = get_random_rng();
+            state.add_auth_coins((0..100 * n + 2).map(|_| {
+                let value = Fr::rand(&mut rng);
+                AuthShare {
+                    value,
+                    mac: alpha * value,
+                }
+            }));
+
+            let input = |shuffle: Option<Vec<usize>>| ShuffleTupleInput {
+                shuffle_id: "shuffle1".to_string(),
+                shuffle,
+                n,
+                num_shuffle_tuples: 1,
+                with_inverse: true,
+            };
+            let mut prep = PermNetworkArithPermCircPrep::<Fr>::new();
+            let switch_bits =
+                prep.input_and_check_switch_bits(&mut net, &mut state, &input(bits_for));
+            prep.generate_inverse_shuffle_tuples_helper(
+                &mut net,
+                &mut state,
+                &input(inv_for),
+                switch_bits,
+            );
+        };
+
+        std::panic::catch_unwind(|| {
+            rayon::scope(|s| {
+                // party 0 is the permuter
+                s.spawn(|_| run_party(0, Some(bits_for.clone()), Some(inv_for.clone())));
+                s.spawn(|_| run_party(1, None, None));
+            });
+        })
+        .is_err()
+    }
+
+    #[test]
+    fn test_inverse_tuples_with_forward_switch_bits() {
+        let shuffle = get_random_permutation_usize(8);
+        assert!(!inverse_helper_panics(shuffle.clone(), shuffle));
+    }
+
+    /// A permuter cannot build inverse tuples for a different permutation than the one its
+    /// checked forward switch bits encode.
+    #[test]
+    fn test_inverse_tuples_for_other_permutation_fail() {
+        let shuffle = get_random_permutation_usize(8);
+        let mut other_shuffle = shuffle.clone();
+        other_shuffle.swap(0, 1);
+        assert!(inverse_helper_panics(shuffle, other_shuffle));
     }
 }
