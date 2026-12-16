@@ -246,20 +246,21 @@ impl<F: Field + PrimeField> SPDZArithCircPrep<F> {
                 unauth_triples_out.push((a, b, c));
             }
 
-            while coins_out.len() < num_auth_coins {
-                let coin = match Self::read_mpspdz_gfp_k2(&mut r, &r_inv) {
-                    Ok(v) => v,
-                    Err(_e) => break,
-                };
-                let mac_coin = match Self::read_mpspdz_gfp_k2(&mut r, &r_inv) {
-                    Ok(v) => v,
-                    Err(_e) => break,
-                };
-
-                coins_out.push(AuthShare {
-                    value: coin,
-                    mac: mac_coin,
-                });
+            // Coins come from the remaining triples: keep a and b, discard c = a*b,
+            // which is determined by a and b and so is not an independent mask.
+            'coins: while coins_out.len() < num_auth_coins {
+                let mut triple = [F::zero(); 6]; // a, mac_a, b, mac_b, c, mac_c
+                for x in triple.iter_mut() {
+                    *x = match Self::read_mpspdz_gfp_k2(&mut r, &r_inv) {
+                        Ok(v) => v,
+                        Err(_e) => break 'coins,
+                    };
+                }
+                for (value, mac) in [(triple[0], triple[1]), (triple[2], triple[3])] {
+                    if coins_out.len() < num_auth_coins {
+                        coins_out.push(AuthShare { value, mac });
+                    }
+                }
             }
         }
 
@@ -577,7 +578,8 @@ pub fn find_total_triples(
     num_unauth_triples: usize,
     num_auth_coins: usize,
 ) -> usize {
-    num_auth_triples + num_unauth_triples + num_auth_coins * 1 / 3 + 1
+    // Each coin triple yields two coins (a and b; c is discarded).
+    num_auth_triples + num_unauth_triples + num_auth_coins.div_ceil(2) + 1
 }
 
 /// Run the Mascot offline phase and get the directory of the new Player-Data
