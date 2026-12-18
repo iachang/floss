@@ -174,6 +174,55 @@ impl<F: Field> SimplePermNetworkArithPermCircPrep<F> {
         // dbg!("Finished", shuffle_id.clone());
 
         if shuffle_tuple.with_inverse {
+            // Fresh blinds a', b' and keys for the inverse tuples, independent of the forward ones.
+            let (a_inverse_unrolled, a_inverse_rolled) = if net.party_id() != permuter_id {
+                let a_inverse = generate_random_vector(shuffle_tuple.n * num_shuffle_tuples);
+                let a_inverse_rolled =
+                    roll_vector(a_inverse.clone(), shuffle_tuple.n, num_shuffle_tuples);
+                (Some(a_inverse), Some(a_inverse_rolled))
+            } else {
+                (None, None)
+            };
+            let a_inverse_rolled_shares = roll_vector(
+                VectorInput::<F>::run(
+                    net,
+                    state.inner_mut(),
+                    (
+                        1 - permuter_id,
+                        a_inverse_unrolled,
+                        Some(shuffle_tuple.n * num_shuffle_tuples),
+                    ),
+                ),
+                shuffle_tuple.n,
+                num_shuffle_tuples,
+            );
+            let (b_inverse_unrolled, b_inverse_rolled) = if net.party_id() != permuter_id {
+                let b_inverse = generate_random_vector(shuffle_tuple.n * num_shuffle_tuples);
+                let b_inverse_rolled =
+                    roll_vector(b_inverse.clone(), shuffle_tuple.n, num_shuffle_tuples);
+                (Some(b_inverse), Some(b_inverse_rolled))
+            } else {
+                (None, None)
+            };
+            let b_inverse_rolled_shares = roll_vector(
+                VectorInput::<F>::run(
+                    net,
+                    state.inner_mut(),
+                    (
+                        1 - permuter_id,
+                        b_inverse_unrolled,
+                        Some(shuffle_tuple.n * num_shuffle_tuples),
+                    ),
+                ),
+                shuffle_tuple.n,
+                num_shuffle_tuples,
+            );
+            let k_vals_inverse = if net.party_id() == permuter_id {
+                Some(generate_random_vector::<F>(num_shuffle_tuples))
+            } else {
+                None
+            };
+
             let mut pa_shares_inverse = Vec::new();
             let mut pb_shares_inverse = Vec::new();
             for i in 0..num_shuffle_tuples {
@@ -181,14 +230,14 @@ impl<F: Field> SimplePermNetworkArithPermCircPrep<F> {
                 let pa_output = symbolic_apply_batched_log_rounds_rev::<F>(
                     net,
                     state.inner_mut(),
-                    a_vector_rolled_shares[i].clone(),
+                    a_inverse_rolled_shares[i].clone(),
                     &inputted_switch_bits.clone(),
                     &schedule,
                 );
                 let pb_output = symbolic_apply_batched_log_rounds_rev::<F>(
                     net,
                     state.inner_mut(),
-                    b_vector_rolled_shares[i].clone(),
+                    b_inverse_rolled_shares[i].clone(),
                     &inputted_switch_bits.clone(),
                     &schedule,
                 );
@@ -204,6 +253,7 @@ impl<F: Field> SimplePermNetworkArithPermCircPrep<F> {
                     state,
                     net,
                     k_vals.clone(),
+                    k_vals_inverse.clone(),
                 );
             let (shuffle_tuples_b, inverse_shuffle_tuples_b) =
                 apply_k_to_shuffle_and_inverse_shuffle_tuples(
@@ -213,6 +263,7 @@ impl<F: Field> SimplePermNetworkArithPermCircPrep<F> {
                     state,
                     net,
                     k_vals,
+                    k_vals_inverse,
                 );
 
             state.push_multiple_shuffle_tuples(
@@ -248,16 +299,8 @@ impl<F: Field> SimplePermNetworkArithPermCircPrep<F> {
                         shuffle: get_inverse_permutation_usize_option(&shuffle.clone()),
                         tuples_a: inverse_st_a,
                         tuples_b: inverse_st_b,
-                        a: if a_vector_rolled.is_some() {
-                            Some(a_vector_rolled.as_ref().unwrap()[i].clone())
-                        } else {
-                            None
-                        },
-                        b: if b_vector_rolled.is_some() {
-                            Some(b_vector_rolled.as_ref().unwrap()[i].clone())
-                        } else {
-                            None
-                        },
+                        a: a_inverse_rolled.as_ref().map(|a| a[i].clone()),
+                        b: b_inverse_rolled.as_ref().map(|b| b[i].clone()),
                     })
                     .collect(),
             );

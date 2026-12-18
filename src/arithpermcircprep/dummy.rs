@@ -71,7 +71,19 @@ impl<F: Field> DummyArithPermCircPrep<F> {
         let b_vectors: Vec<Vec<F>> = (0..num_shuffle_tuples)
             .map(|_| generate_random_vector(n))
             .collect();
+        // Fresh blinds for the inverse tuples, independent of the forward ones.
+        let a_inverse_vectors: Vec<Vec<F>> = (0..num_shuffle_tuples)
+            .map(|_| generate_random_vector(n))
+            .collect();
+        let b_inverse_vectors: Vec<Vec<F>> = (0..num_shuffle_tuples)
+            .map(|_| generate_random_vector(n))
+            .collect();
         let k_vals = if permuter_id == net.party_id() {
+            Some(generate_random_vector(num_shuffle_tuples))
+        } else {
+            None
+        };
+        let k_vals_inverse = if permuter_id == net.party_id() {
             Some(generate_random_vector(num_shuffle_tuples))
         } else {
             None
@@ -110,7 +122,7 @@ impl<F: Field> DummyArithPermCircPrep<F> {
 
         let pa_inverse_vectors: Option<Vec<F>> = if 1 - permuter_id == net.party_id() {
             Some(
-                a_vectors
+                a_inverse_vectors
                     .iter()
                     .map(|v| self.unshuffle_vector(&shuffle_broadcasted, &mut v.clone()))
                     .flatten()
@@ -121,7 +133,7 @@ impl<F: Field> DummyArithPermCircPrep<F> {
         };
         let pb_inverse_vectors: Option<Vec<F>> = if 1 - permuter_id == net.party_id() {
             Some(
-                b_vectors
+                b_inverse_vectors
                     .iter()
                     .map(|v| self.unshuffle_vector(&shuffle_broadcasted, &mut v.clone()))
                     .flatten()
@@ -186,6 +198,7 @@ impl<F: Field> DummyArithPermCircPrep<F> {
                 state,
                 net,
                 k_vals.clone(),
+                k_vals_inverse.clone(),
             );
         let (shuffle_tuples_b, inverse_shuffle_tuples_b) =
             apply_k_to_shuffle_and_inverse_shuffle_tuples(
@@ -195,6 +208,7 @@ impl<F: Field> DummyArithPermCircPrep<F> {
                 state,
                 net,
                 k_vals,
+                k_vals_inverse,
             );
         state.push_multiple_shuffle_tuples(
             shuffle_id.clone(),
@@ -230,12 +244,12 @@ impl<F: Field> DummyArithPermCircPrep<F> {
                     tuples_a: inverse_st_a,
                     tuples_b: inverse_st_b,
                     a: if (1 - permuter_id) == net.party_id() {
-                        Some(a_vectors[i].clone())
+                        Some(a_inverse_vectors[i].clone())
                     } else {
                         None
                     },
                     b: if (1 - permuter_id) == net.party_id() {
-                        Some(b_vectors[i].clone())
+                        Some(b_inverse_vectors[i].clone())
                     } else {
                         None
                     },

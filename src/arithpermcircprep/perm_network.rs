@@ -103,6 +103,12 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
         } else {
             None
         };
+        // The inverse tuples get their own keys, independent of the forward ones.
+        let k_vals_inverse = if net.party_id() == permuter_id {
+            Some(generate_random_vector::<F>(num_shuffle_tuples))
+        } else {
+            None
+        };
 
         let pa_share = regular_shares
             .iter()
@@ -129,6 +135,7 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
                 state,
                 net,
                 k_vals.clone(),
+                k_vals_inverse.clone(),
             );
         let (shuffle_tuples_b, inverse_shuffle_tuples_b) =
             apply_k_to_shuffle_and_inverse_shuffle_tuples(
@@ -138,6 +145,7 @@ impl<F: Field> PermNetworkArithPermCircPrep<F> {
                 state,
                 net,
                 k_vals,
+                k_vals_inverse,
             );
 
         state.push_multiple_shuffle_tuples(

@@ -96,6 +96,7 @@ pub fn apply_k_to_shuffle_tuples<F: Field>(
 }
 
 /// Apply kappa rand to shuffle and inverse shuffle tuples.
+/// The inverse tuples use their own keys `inverse_k_values`, independent of `k_values`.
 pub fn apply_k_to_shuffle_and_inverse_shuffle_tuples<F: Field>(
     permuting_party: usize,
     input_shares: Vec<Vec<AuthShare<F>>>,
@@ -103,12 +104,18 @@ pub fn apply_k_to_shuffle_and_inverse_shuffle_tuples<F: Field>(
     state: &mut ArithPermCircState<F>,
     net: &mut Net,
     k_values: Option<Vec<F>>,
+    inverse_k_values: Option<Vec<F>>,
 ) -> (Vec<Vec<KAuthShare<F>>>, Vec<Vec<KAuthShare<F>>>) {
     let num_k = input_shares.len();
     let k_shares = VectorInput::<F>::run(
         net,
         state.inner_mut(),
         (permuting_party, k_values.clone(), Some(num_k)),
+    );
+    let inverse_k_shares = VectorInput::<F>::run(
+        net,
+        state.inner_mut(),
+        (permuting_party, inverse_k_values.clone(), Some(num_k)),
     );
     let flattened_input_shares: Vec<AuthShare<F>> = input_shares.into_iter().flatten().collect();
     let flattened_inverse_input_shares: Vec<AuthShare<F>> =
@@ -133,8 +140,8 @@ pub fn apply_k_to_shuffle_and_inverse_shuffle_tuples<F: Field>(
         state.inner_mut(),
         (
             flattened_inverse_input_shares.clone(),
-            (0..k_shares.len())
-                .map(|i| vec![k_shares[i]; input_size])
+            (0..inverse_k_shares.len())
+                .map(|i| vec![inverse_k_shares[i]; input_size])
                 .collect::<Vec<Vec<AuthShare<F>>>>()
                 .into_iter()
                 .flatten()
@@ -198,7 +205,7 @@ pub fn apply_k_to_shuffle_and_inverse_shuffle_tuples<F: Field>(
             (0..input_size)
                 .map(|j| KAuthShare {
                     k: if permuting_party == net.party_id() {
-                        Some(k_values.as_ref().unwrap()[i])
+                        Some(inverse_k_values.as_ref().unwrap()[i])
                     } else {
                         None
                     },
@@ -299,6 +306,7 @@ mod test {
                     &mut perm_state,
                     &mut net,
                     Some(k_values.clone()),
+                    Some(k_values.clone()),
                 );
 
                 // Store party 0's results
@@ -333,6 +341,7 @@ mod test {
                     vec![party1_auth_shares.clone()],
                     &mut perm_state,
                     &mut net,
+                    None,
                     None,
                 );
 
@@ -465,6 +474,7 @@ mod test {
                     &mut perm_state,
                     &mut net,
                     Some(k_values.clone()),
+                    Some(k_values.clone()),
                 );
 
                 // Store party 0's results
@@ -505,6 +515,7 @@ mod test {
                     party1_auth_shares.clone(),
                     &mut perm_state,
                     &mut net,
+                    None,
                     None,
                 );
 
