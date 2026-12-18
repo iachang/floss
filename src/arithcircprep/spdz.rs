@@ -664,12 +664,12 @@ impl<F: Field + PrimeField> ArithCircPrep<F> for SPDZArithCircPrep<F> {
         )
         .unwrap();
 
-        let key = Self::get_spdz_key(
-            &dir.join(format!("Player-MAC-Keys-p-P{party}"))
-                .to_str()
-                .unwrap(),
-        )
-        .unwrap();
+        let key_path = dir.join(format!("Player-MAC-Keys-p-P{party}"));
+        let key = Self::get_spdz_key(key_path.to_str().unwrap()).unwrap();
+        // A failed MAC check reveals the key, and MP-SPDZ re-reads an existing key file. Delete
+        // it once read: the key then lives only in this run, and every later run (including
+        // a re-run after an abort) gets a fresh one.
+        fs::remove_file(&key_path).expect("failed to delete the MAC key file");
         let mut state = ArithCircState::new(key);
 
         let num_triples = find_total_triples(n_auth_triples, n_unauth_triples, n_auth_coins);
