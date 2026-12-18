@@ -1,5 +1,5 @@
 use crate::{
-    arithcircop::{ArithCircOp, opened_auth_queue::OpenedAuthQueue},
+    arithcircop::{ArithCircOp, ArithCircState, opened_auth_queue::OpenedAuthQueue},
     arithpermcircop::{ArithPermCircOp, ArithPermCircState},
     net::Net,
     primitives::auth::AuthShare,
@@ -26,9 +26,18 @@ impl<F: Field> ArithPermCircOp<F> for BlindAuthToOpenedAuthQueue<F> {
     type Out = ();
 
     fn run(net: &mut Net, state: &mut ArithPermCircState<F>, input: Self::In) -> Self::Out {
-        let mut auth_shares = input;
+        let (opened, mac) = Self::open_blinded(net, state.inner_mut(), input);
+        OpenedAuthQueue::<F>::run(net, state.inner_mut(), (vec![opened], vec![mac]));
+    }
+}
 
-        let key_share = state.key_share();
+impl<F: Field> BlindAuthToOpenedAuthQueue<F> {
+    pub(crate) fn open_blinded(
+        net: &mut Net,
+        state: &mut ArithCircState<F>,
+        mut auth_shares: Vec<AuthShare<F>>,
+    ) -> (F, F) {
+        let key_share = state.permutation_key_share;
 
         // Step 1: Parse input and generate coins andchallenges
         auth_shares.push(AuthShare {
@@ -38,7 +47,7 @@ impl<F: Field> ArithPermCircOp<F> for BlindAuthToOpenedAuthQueue<F> {
         let n = auth_shares.len();
 
         // Step 2: Generate coin and challenge
-        let coin: AuthShare<F> = state.inner_mut().take_auth_coins(1)[0];
+        let coin: AuthShare<F> = state.take_auth_coins(1)[0];
         let challenge_share: F = F::rand(&mut get_random_rng());
         let challenge: F = net.atomic_broadcast(&challenge_share).iter().sum();
 
@@ -75,10 +84,7 @@ impl<F: Field> ArithPermCircOp<F> for BlindAuthToOpenedAuthQueue<F> {
         // Step 4: Broadcast shares of t to compute t
         let opened_t: F = net.atomic_broadcast(&t_share).iter().sum();
 
-        // Step 5: Queue for opened auth check on the blinded secret shared inputs
-        let result =
-            OpenedAuthQueue::<F>::run(net, state.inner_mut(), (vec![opened_t], vec![at_share]));
-        result
+        (opened_t, at_share)
     }
 }
 

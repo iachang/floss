@@ -1,8 +1,7 @@
 use ark_ff::Field;
 
 use crate::{
-    arithcircop::ArithCircOp,
-    arithcircop::opened_auth_check::OpenedAuthCheck,
+    arithcircop::{ArithCircOp, ArithCircState, opened_auth_check::OpenedAuthCheck},
     arithpermcircop::{
         ArithPermCircOp, ArithPermCircState,
         blind_auth_to_opened_auth_queue::BlindAuthToOpenedAuthQueue,
@@ -10,7 +9,7 @@ use crate::{
     net::Net,
 };
 
-/// Clears all blind auth checks and combines them into an opened auth check, then clears and checks all remaining auth checks
+/// Authenticate the blind batch first, then the pending opened values.
 pub struct ExecBlindAuthCheck<F: Field> {
     _phantom: std::marker::PhantomData<F>,
 }
@@ -29,19 +28,29 @@ impl<F: Field> ArithPermCircOp<F> for ExecBlindAuthCheck<F> {
     type Out = bool;
 
     fn run(net: &mut Net, state: &mut ArithPermCircState<F>, _input: Self::In) -> Self::Out {
-        // Clear all blind auth checks into opened auth queue.
-        let to_check_blind_auth_shares = state.drain_to_check_blind_auth_shares();
-        BlindAuthToOpenedAuthQueue::<F>::run(net, state, to_check_blind_auth_shares);
-        // Perform an auth check over opened input.
-        let to_check_auth_shares = state.inner_mut().drain_to_check_auth_shares();
-        let (opened_values, auth_shares): (Vec<F>, Vec<F>) = to_check_auth_shares
-            .iter()
-            .map(|(opened_value, auth_share)| (*opened_value, *auth_share))
-            .unzip();
-        let result =
-            OpenedAuthCheck::<F>::run(net, state.inner_mut(), (opened_values, auth_shares));
+        state
+            .inner_mut()
+            .with_authentication(|state| Self::check_pending(net, state, true));
+        true
+    }
+}
 
-        result
+impl<F: Field> ExecBlindAuthCheck<F> {
+    pub(crate) fn check_pending(net: &mut Net, state: &mut ArithCircState<F>, check_key: bool) {
+        let blind = std::mem::take(&mut state.to_check_blind_auth_shares);
+        if check_key || !blind.is_empty() {
+            let (opened, mac) = BlindAuthToOpenedAuthQueue::open_blinded(net, state, blind);
+            assert!(OpenedAuthCheck::run(net, state, (vec![opened], vec![mac])));
+        }
+
+        let pending = state.drain_to_check_auth_shares();
+        if !pending.is_empty() {
+            assert!(OpenedAuthCheck::run(
+                net,
+                state,
+                pending.into_iter().unzip()
+            ));
+        }
     }
 }
 
