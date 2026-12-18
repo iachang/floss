@@ -85,11 +85,12 @@ impl Net {
         self.peers[0].addr.ip().to_string()
     }
 
-    /// Helper method to add communication cost from outside protocols.
-    pub fn add_communication_cost(&mut self, bytes: usize) {
-        dbg!("Added communication cost", bytes);
-        self.stats.bytes_sent += bytes;
-        dbg!("Stats", self.stats.bytes_sent);
+    /// Helper method to add communication cost from outside protocols, in each direction.
+    pub fn add_communication_cost(&mut self, bytes_sent: usize, bytes_recv: usize) {
+        dbg!("Added communication cost", bytes_sent, bytes_recv);
+        self.stats.bytes_sent += bytes_sent;
+        self.stats.bytes_recv += bytes_recv;
+        dbg!("Stats", self.stats.bytes_sent, self.stats.bytes_recv);
     }
 
     /// Open connections to all parties.
@@ -372,6 +373,7 @@ impl Net {
         self.stats.n_to_recipient += 1;
         const CHUNK_SIZE: usize = 1024 * 1024; // 1MB chunks
         let r = if self.id == recipient {
+            self.stats.bytes_recv += (self.peers.len() - 1) * m;
             Some(
                 self.peers
                     .iter_mut()

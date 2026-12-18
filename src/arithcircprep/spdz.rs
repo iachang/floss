@@ -470,7 +470,8 @@ fn run_mascot_gen(
     }
 
     if let Some(caps) = data_sent_re.captures(&combined) {
-        let gb: f64 = caps[1].parse::<f64>().unwrap() / 1024.0;
+        // MP-SPDZ prints decimal MB (bytes / 1e6).
+        let gb: f64 = caps[1].parse::<f64>().unwrap() / 1000.0;
         Ok((dir, gb))
     } else {
         Err(io::Error::new(
@@ -546,6 +547,7 @@ fn run_lowgear_gen(
     let data_sent_gb_re = Regex::new(r"Sent\s+([0-9]+(?:\.[0-9]+)?)\s+GB\s+in\s+total").unwrap();
 
     if let Some(caps) = data_sent_gb_re.captures(&combined) {
+        // MP-SPDZ prints decimal GB (bytes / 1e9).
         let gb: f64 = caps[1].parse().unwrap();
         Ok((dir, gb))
     } else {
@@ -611,8 +613,17 @@ pub fn run_mascot_offline_and_get_dir<F: Field + PrimeField>(
     // 3) find the new Player-Data directory
     let (dir_name, communication_gb) = t0.join().unwrap()?;
     let dir = "./mp-spdz-0.4.2/".to_string() + &dir_name;
-    let communication_bytes = (communication_gb * 1024.0 * 1024.0 * 1024.0) as usize;
-    net.add_communication_cost(communication_bytes);
+    let communication_bytes = (communication_gb * 1e9).round() as u64;
+    // MP-SPDZ reports only the bytes this party sent. What it received is what the other
+    // party sent, so exchange the figures to count both directions, as Net does.
+    let sent_by_party: Vec<u64> = net.broadcast(&communication_bytes);
+    let received: u64 = sent_by_party
+        .iter()
+        .enumerate()
+        .filter(|(id, _)| *id != party)
+        .map(|(_, bytes)| bytes)
+        .sum();
+    net.add_communication_cost(communication_bytes as usize, received as usize);
     // 4) sanity check key files exist
     let triples0 = PathBuf::from(dir.clone()).join(format!("Triples-p-P{}", party));
 

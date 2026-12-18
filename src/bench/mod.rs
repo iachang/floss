@@ -1038,6 +1038,8 @@ mod bench_impl {
 
             let online_start_time = Instant::now();
 
+            // Offline runs report the bytes before the sort (SPDZ preprocessing, beta, input
+            // bits), as the other baselines do; online runs report the sort's own bytes.
             let comm_recv = net.stats().bytes_recv;
             let comm_sent = net.stats().bytes_sent;
 
@@ -1071,8 +1073,8 @@ mod bench_impl {
                 ),
                 format!("{:.4}", total_online_time.as_micros() as f64 / 1000000.0),
                 format!("{:.4}", total_time.as_micros() as f64 / 1000000.0),
-                (net.stats().bytes_sent - comm_sent).to_string(),
-                (net.stats().bytes_recv - comm_recv).to_string(),
+                (if dummy { net.stats().bytes_sent - comm_sent } else { comm_sent }).to_string(),
+                (if dummy { net.stats().bytes_recv - comm_recv } else { comm_recv }).to_string(),
             );
         }
 
@@ -1097,7 +1099,7 @@ mod bench_impl {
                 let time_start = Instant::now();
                 // Generate arithmetic permutation circuit state with shuffle tuples
                
-                let mut state = 
+                let mut state = if dummy {
                     DummyArithCircPrep::<Fr64>::new().run(
                         &mut net,
                         0,
@@ -1106,7 +1108,18 @@ mod bench_impl {
                         num_auth_triples_dummy,
                         0,
                         num_input_tuples,
-                    );
+                    )
+                } else {
+                    SPDZArithCircPrep::<Fr64>::new().run(
+                        &mut net,
+                        0,
+                        num_auth_coins,
+                        0,
+                        num_auth_triples,
+                        0,
+                        num_input_tuples,
+                    )
+                };
                 
                 let spdz_prep_time = time_start.elapsed();
 
@@ -1135,6 +1148,8 @@ mod bench_impl {
 
                 let online_start_time = Instant::now();
 
+                // Offline runs report the bytes before the sort (SPDZ preprocessing, beta, input
+                // bits), as the other baselines do; online runs report the sort's own bytes.
                 let comm_recv = net.stats().bytes_recv;
                 let comm_sent = net.stats().bytes_sent;
 
@@ -1168,8 +1183,8 @@ mod bench_impl {
                     ),
                     format!("{:.4}", total_online_time.as_micros() as f64 / 1000000.0),
                     format!("{:.4}", total_time.as_micros() as f64 / 1000000.0),
-                    (net.stats().bytes_sent - comm_sent).to_string(),
-                    (net.stats().bytes_recv - comm_recv).to_string(),
+                    (if dummy { net.stats().bytes_sent - comm_sent } else { comm_sent }).to_string(),
+                    (if dummy { net.stats().bytes_recv - comm_recv } else { comm_recv }).to_string(),
                 ));
             });
 
@@ -1178,8 +1193,11 @@ mod bench_impl {
                 let mut net = Net::init_from_file(filename, 1);
 
                 dbg!("start circ prep");
-                let mut state = 
-                    DummyArithCircPrep::<Fr64>::new().run(&mut net, 0, num_auth_coins_dummy, 0, num_auth_triples_dummy, 0, num_input_tuples);
+                let mut state = if dummy {
+                    DummyArithCircPrep::<Fr64>::new().run(&mut net, 0, num_auth_coins_dummy, 0, num_auth_triples_dummy, 0, num_input_tuples)
+                } else {
+                    SPDZArithCircPrep::<Fr64>::new().run(&mut net, 0, num_auth_coins, 0, num_auth_triples, 0, num_input_tuples)
+                };
                 dbg!("end circ prep");
 
 
@@ -2164,6 +2182,7 @@ mod bench_impl {
     
                     // Parse the output to extract timing and communication data
                     use regex::Regex;
+                    // MP-SPDZ prints this party's sent bytes in decimal MB (bytes / 1e6); x2 counts both directions.
                     // Match either: "spent a total of X seconds (Y MB" or "Spent X seconds (Y MB" (new format)
                     let online_time_re = Regex::new(r"(?:spent a total of|Spent)\s+(-?[0-9]+(?:\.[0-9]+)?)\s+seconds\s+\(([0-9]+(?:\.[0-9]+)?)\s+MB").unwrap();
                     // Match either: "on the online phase, X seconds (Y MB" (old format) or "and X seconds (Y MB" (new format, offline part)
@@ -2197,8 +2216,8 @@ mod bench_impl {
                         format!("{}", n),
                         format!("{:.4}", offline_time),
                         format!("{:.4}", if online_time < 0.0 { -1.0 * online_time } else { online_time }),
-                        format!("{:.4}", offline_communication * 2.0 * 1024.0 * 1024.0),
-                        format!("{:.4}", online_communication * 2.0 * 1024.0 * 1024.0),
+                        format!("{:.4}", offline_communication * 2.0 * 1e6),
+                        format!("{:.4}", online_communication * 2.0 * 1e6),
                     );
         }
 
@@ -2258,6 +2277,7 @@ mod bench_impl {
     
                     // Parse the output to extract timing and communication data
                     use regex::Regex;
+                    // MP-SPDZ prints this party's sent bytes in decimal MB (bytes / 1e6); x2 counts both directions.
                     // Match either: "spent a total of X seconds (Y MB" or "Spent X seconds (Y MB" (new format)
                     let online_time_re = Regex::new(r"(?:spent a total of|Spent)\s+(-?[0-9]+(?:\.[0-9]+)?)\s+seconds\s+\(([0-9]+(?:\.[0-9]+)?)\s+MB").unwrap();
                     // Match either: "on the online phase, X seconds (Y MB" (old format) or "and X seconds (Y MB" (new format, offline part)
@@ -2291,8 +2311,8 @@ mod bench_impl {
                         format!("{}", n),
                         format!("{:.4}", offline_time),
                         format!("{:.4}", if online_time < 0.0 { -1.0 * online_time } else { online_time }),
-                        format!("{:.4}", offline_communication * 2.0 * 1024.0 * 1024.0),
-                        format!("{:.4}", online_communication * 2.0 * 1024.0 * 1024.0),
+                        format!("{:.4}", offline_communication * 2.0 * 1e6),
+                        format!("{:.4}", online_communication * 2.0 * 1e6),
                     ));
 
             });
@@ -2405,6 +2425,7 @@ mod bench_impl {
     
                     // Parse the output to extract timing and communication data
                     use regex::Regex;
+                    // MP-SPDZ prints this party's sent bytes in decimal MB (bytes / 1e6); x2 counts both directions.
                     // Match either: "spent a total of X seconds (Y MB" or "Spent X seconds (Y MB" (new format)
                     let online_time_re = Regex::new(r"(?:spent a total of|Spent)\s+(-?[0-9]+(?:\.[0-9]+)?)\s+seconds\s+\(([0-9]+(?:\.[0-9]+)?)\s+MB").unwrap();
                     // Match either: "on the online phase, X seconds (Y MB" (old format) or "and X seconds (Y MB" (new format, offline part)
@@ -2438,8 +2459,8 @@ mod bench_impl {
                         format!("{}", n),
                         format!("{:.4}", offline_time),
                         format!("{:.4}", if online_time < 0.0 { -1.0 * online_time } else { online_time }),
-                        format!("{:.4}", offline_communication * 2.0 * 1024.0 * 1024.0),
-                        format!("{:.4}", online_communication * 2.0 * 1024.0 * 1024.0),
+                        format!("{:.4}", offline_communication * 2.0 * 1e6),
+                        format!("{:.4}", online_communication * 2.0 * 1e6),
                     );
         }
 
@@ -2499,6 +2520,7 @@ mod bench_impl {
     
                     // Parse the output to extract timing and communication data
                     use regex::Regex;
+                    // MP-SPDZ prints this party's sent bytes in decimal MB (bytes / 1e6); x2 counts both directions.
                     // Match either: "spent a total of X seconds (Y MB" or "Spent X seconds (Y MB" (new format)
                     let online_time_re = Regex::new(r"(?:spent a total of|Spent)\s+(-?[0-9]+(?:\.[0-9]+)?)\s+seconds\s+\(([0-9]+(?:\.[0-9]+)?)\s+MB").unwrap();
                     // Match either: "on the online phase, X seconds (Y MB" (old format) or "and X seconds (Y MB" (new format, offline part)
@@ -2532,8 +2554,8 @@ mod bench_impl {
                         format!("{}", n),
                         format!("{:.4}", offline_time),
                         format!("{:.4}", if online_time < 0.0 { -1.0 * online_time } else { online_time }),
-                        format!("{:.4}", offline_communication * 2.0 * 1024.0 * 1024.0),
-                        format!("{:.4}", online_communication * 2.0 * 1024.0 * 1024.0),
+                        format!("{:.4}", offline_communication * 2.0 * 1e6),
+                        format!("{:.4}", online_communication * 2.0 * 1e6),
                     ));
 
             });

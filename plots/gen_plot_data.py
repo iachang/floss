@@ -150,7 +150,7 @@ def generate_sort_csv(alone: bool):
     opmcc_then_qs_on_b = opmcc_shuf_on_b + on_bytes_mp(quicksort)
 
     def to_mb(x):
-        return x / (1024 * 1024)
+        return x / 1e6  # decimal MB, as on the plots' axes
 
     def build_rows(keys_dict):
         return [
@@ -250,11 +250,11 @@ def generate_shuffle_csv(alone: bool):
 
     def get_off_bytes(df, sz):
         r = df[df.InputSize == sz].iloc[0]
-        return (r.BytesSent + r.BytesRecv) / (1024 * 1024)
+        return (r.BytesSent + r.BytesRecv) / 1e6  # decimal MB
 
     def get_on_bytes(df, sz):
         r = df[df.InputSize == sz].iloc[0]
-        return (r.BytesSent + r.BytesRecv) / (1024 * 1024)
+        return (r.BytesSent + r.BytesRecv) / 1e6  # decimal MB
 
     for label, row_builder in [
         ("shuffle_online_time", lambda i, sz: {
