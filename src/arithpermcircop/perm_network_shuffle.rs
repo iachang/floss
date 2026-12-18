@@ -20,7 +20,7 @@ use crate::arithpermcircprep::waksman::{
 
 use crate::net::Net;
 use crate::primitives::auth::AuthShare;
-use crate::utils::vector_utils::{dupe_vector, roll_vector, unroll_vector};
+use crate::utils::vector_utils::{roll_vector, unroll_vector};
 
 /// Shuffle(perm_party_i, (perm, [x]_i), ([x]_{1-i})) -> perm(x)
 /// One-sided shuffle.
@@ -250,7 +250,39 @@ impl<F: Field> PermNetworkShuffle<F> {
                 .collect::<Vec<Vec<AuthShare<F>>>>(),
         );
 
-        let vector_sub_in_0_first = VectorSub::<F>::run(
+        // Each switch is a conditional swap, so one product serves both of its wires:
+        // with P = b * (r_out1 - r_out0),
+        //   s_in_0 = (1 - b)(r_out0 - r_in0) + b(r_out1 - r_in0) = (r_out0 - r_in0) + P
+        //   s_in_1 = (1 - b)(r_out1 - r_in1) + b(r_out0 - r_in1) = (r_out1 - r_in1) - P
+        // and likewise for the MAC masks l with Q, so two products per switch.
+        let num_switches = inputted_switch_bits.len();
+        let diff_r = VectorSub::<F>::run(
+            net,
+            state.inner_mut(),
+            (
+                switch_vector_out_1_coins_a.clone(),
+                switch_vector_out_0_coins_a.clone(),
+            ),
+        );
+        let diff_l = VectorSub::<F>::run(
+            net,
+            state.inner_mut(),
+            (
+                switch_vector_out_1_coins_mac_a.clone(),
+                switch_vector_out_0_coins_mac_a.clone(),
+            ),
+        );
+        let swap_terms = VectorMul::<F>::run(
+            net,
+            state.inner_mut(),
+            (
+                [inputted_switch_bits.clone(), inputted_switch_bits.clone()].concat(),
+                [diff_r, diff_l].concat(),
+            ),
+        );
+        let (p_terms, q_terms) = swap_terms.split_at(num_switches);
+
+        let s_in_0_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
             (
@@ -258,98 +290,29 @@ impl<F: Field> PermNetworkShuffle<F> {
                 switch_vector_in_0_coins_a.clone(),
             ),
         );
-
-        let vector_sub_in_0_first_mac = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_out_0_coins_mac_a.clone(),
-                switch_vector_in_0_coins_mac_a.clone(),
-            ),
-        );
-
-        let s_in_0_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_in_0_first,
-            ),
-        );
-
-        let delta_in_0_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_in_0_first_mac,
-            ),
-        );
-
-        let vector_sub_in_0_second = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_out_1_coins_a.clone(),
-                switch_vector_in_0_coins_a.clone(),
-            ),
-        );
-
-        let vector_sub_in_0_second_mac = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_out_1_coins_mac_a.clone(),
-                switch_vector_in_0_coins_mac_a.clone(),
-            ),
-        );
-
-        let s_in_0_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_in_0_second,
-            ),
-        );
-
-        let delta_in_0_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_in_0_second_mac,
-            ),
-        );
-
-        let vector_add_in_0 = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (s_in_0_first_term_a, s_in_0_second_term_a),
-        );
-        let s_in_0_a = VectorReveal::<F>::run(net, state, vector_add_in_0);
-
-        let delta_in_0_third_term_a = VectorScaleByVector::<F>::run(
+        let s_in_0_share =
+            VectorAdd::<F>::run(net, state.inner_mut(), (s_in_0_base, p_terms.to_vec()));
+        let s_in_0_a = VectorReveal::<F>::run(net, state, s_in_0_share);
+        let k_s_in_0 = VectorScaleByVector::<F>::run(
             net,
             state.inner_mut(),
             (vec![k_a; s_in_0_a.len()], s_in_0_a.clone()),
         );
-
-        let delta_in_0_a_pt1 = VectorAdd::<F>::run(
+        let delta_in_0_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
-            (delta_in_0_first_term_a, delta_in_0_second_term_a),
+            (
+                switch_vector_out_0_coins_mac_a.clone(),
+                switch_vector_in_0_coins_mac_a.clone(),
+            ),
         );
+        let delta_in_0_swapped =
+            VectorAdd::<F>::run(net, state.inner_mut(), (delta_in_0_base, q_terms.to_vec()));
+        let delta_in_0_share =
+            VectorAdd::<F>::run(net, state.inner_mut(), (delta_in_0_swapped, k_s_in_0));
+        let delta_in_0_a = VectorReveal::<F>::run(net, state, delta_in_0_share);
 
-        let vector_add_delta_in_0_a = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (delta_in_0_a_pt1, delta_in_0_third_term_a),
-        );
-
-        let delta_in_0_a = VectorReveal::<F>::run(net, state, vector_add_delta_in_0_a);
-
-        let vector_sub_in_1_first = VectorSub::<F>::run(
+        let s_in_1_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
             (
@@ -357,8 +320,15 @@ impl<F: Field> PermNetworkShuffle<F> {
                 switch_vector_in_1_coins_a.clone(),
             ),
         );
-
-        let vector_sub_in_1_first_mac = VectorSub::<F>::run(
+        let s_in_1_share =
+            VectorSub::<F>::run(net, state.inner_mut(), (s_in_1_base, p_terms.to_vec()));
+        let s_in_1_a = VectorReveal::<F>::run(net, state, s_in_1_share);
+        let k_s_in_1 = VectorScaleByVector::<F>::run(
+            net,
+            state.inner_mut(),
+            (vec![k_a; s_in_1_a.len()], s_in_1_a.clone()),
+        );
+        let delta_in_1_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
             (
@@ -366,86 +336,11 @@ impl<F: Field> PermNetworkShuffle<F> {
                 switch_vector_in_1_coins_mac_a.clone(),
             ),
         );
-
-        let s_in_1_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_in_1_first,
-            ),
-        );
-
-        let delta_in_1_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_in_1_first_mac,
-            ),
-        );
-
-        let vector_sub_in_1_second = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_out_0_coins_a.clone(),
-                switch_vector_in_1_coins_a.clone(),
-            ),
-        );
-
-        let vector_sub_in_1_second_mac = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_out_0_coins_mac_a.clone(),
-                switch_vector_in_1_coins_mac_a.clone(),
-            ),
-        );
-
-        let s_in_1_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_in_1_second,
-            ),
-        );
-
-        let delta_in_1_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_in_1_second_mac,
-            ),
-        );
-
-        let vector_add_in_1 = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (s_in_1_first_term_a, s_in_1_second_term_a),
-        );
-        let s_in_1_a = VectorReveal::<F>::run(net, state, vector_add_in_1);
-
-        let delta_in_1_third_term_a = VectorScaleByVector::<F>::run(
-            net,
-            state.inner_mut(),
-            (vec![k_a; s_in_1_a.len()], s_in_1_a.clone()),
-        );
-
-        let delta_in_1_a_pt1 = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (delta_in_1_first_term_a, delta_in_1_second_term_a),
-        );
-        let vector_add_delta_in_1_a = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (delta_in_1_a_pt1, delta_in_1_third_term_a),
-        );
-
-        let delta_in_1_a = VectorReveal::<F>::run(net, state, vector_add_delta_in_1_a);
+        let delta_in_1_swapped =
+            VectorSub::<F>::run(net, state.inner_mut(), (delta_in_1_base, q_terms.to_vec()));
+        let delta_in_1_share =
+            VectorAdd::<F>::run(net, state.inner_mut(), (delta_in_1_swapped, k_s_in_1));
+        let delta_in_1_a = VectorReveal::<F>::run(net, state, delta_in_1_share);
 
         let offline_time = start_time.elapsed();
         let offline_bandwidth = (
@@ -827,7 +722,39 @@ impl<F: Field> PermNetworkShuffle<F> {
                 .collect::<Vec<Vec<AuthShare<F>>>>(),
         );
 
-        let vector_sub_out_0_first_term_a = VectorSub::<F>::run(
+        // Each switch is a conditional swap, so one product serves both of its wires:
+        // with P = b * (r_in1 - r_in0),
+        //   s_out_0 = (1 - b)(r_in0 - r_out0) + b(r_in1 - r_out0) = (r_in0 - r_out0) + P
+        //   s_out_1 = (1 - b)(r_in1 - r_out1) + b(r_in0 - r_out1) = (r_in1 - r_out1) - P
+        // and likewise for the MAC masks l with Q, so two products per switch.
+        let num_switches = inputted_switch_bits.len();
+        let diff_r = VectorSub::<F>::run(
+            net,
+            state.inner_mut(),
+            (
+                switch_vector_in_1_coins_a.clone(),
+                switch_vector_in_0_coins_a.clone(),
+            ),
+        );
+        let diff_l = VectorSub::<F>::run(
+            net,
+            state.inner_mut(),
+            (
+                switch_vector_in_1_coins_mac_a.clone(),
+                switch_vector_in_0_coins_mac_a.clone(),
+            ),
+        );
+        let swap_terms = VectorMul::<F>::run(
+            net,
+            state.inner_mut(),
+            (
+                [inputted_switch_bits.clone(), inputted_switch_bits.clone()].concat(),
+                [diff_r, diff_l].concat(),
+            ),
+        );
+        let (p_terms, q_terms) = swap_terms.split_at(num_switches);
+
+        let s_out_0_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
             (
@@ -835,92 +762,29 @@ impl<F: Field> PermNetworkShuffle<F> {
                 switch_vector_out_0_coins_a.clone(),
             ),
         );
-        let vector_sub_out_0_first_term_mac_a = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_in_0_coins_mac_a.clone(),
-                switch_vector_out_0_coins_mac_a.clone(),
-            ),
-        );
-        let s_out_0_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_out_0_first_term_a,
-            ),
-        );
-        let delta_out_0_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_out_0_first_term_mac_a,
-            ),
-        );
-
-        let vector_sub_out_0_second_term_a = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_in_1_coins_a.clone(),
-                switch_vector_out_0_coins_a.clone(),
-            ),
-        );
-        let vector_sub_out_0_second_term_mac_a = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_in_1_coins_mac_a.clone(),
-                switch_vector_out_0_coins_mac_a.clone(),
-            ),
-        );
-
-        let s_out_0_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_out_0_second_term_a,
-            ),
-        );
-        let delta_out_0_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_out_0_second_term_mac_a,
-            ),
-        );
-
-        let vector_add_out_0 = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (s_out_0_first_term_a, s_out_0_second_term_a),
-        );
-        let s_out_0_a = VectorReveal::<F>::run(net, state, vector_add_out_0);
-
-        let delta_out_0_third_term_a = VectorScaleByVector::<F>::run(
+        let s_out_0_share =
+            VectorAdd::<F>::run(net, state.inner_mut(), (s_out_0_base, p_terms.to_vec()));
+        let s_out_0_a = VectorReveal::<F>::run(net, state, s_out_0_share);
+        let k_s_out_0 = VectorScaleByVector::<F>::run(
             net,
             state.inner_mut(),
             (vec![k_a; s_out_0_a.len()], s_out_0_a.clone()),
         );
-
-        let delta_out_0_a_pt1 = VectorAdd::<F>::run(
+        let delta_out_0_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
-            (delta_out_0_first_term_a, delta_out_0_second_term_a),
+            (
+                switch_vector_in_0_coins_mac_a.clone(),
+                switch_vector_out_0_coins_mac_a.clone(),
+            ),
         );
+        let delta_out_0_swapped =
+            VectorAdd::<F>::run(net, state.inner_mut(), (delta_out_0_base, q_terms.to_vec()));
+        let delta_out_0_share =
+            VectorAdd::<F>::run(net, state.inner_mut(), (delta_out_0_swapped, k_s_out_0));
+        let delta_out_0_a = VectorReveal::<F>::run(net, state, delta_out_0_share);
 
-        let vector_add_delta_out_0_a = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (delta_out_0_third_term_a, delta_out_0_a_pt1),
-        );
-        let delta_out_0_a = VectorReveal::<F>::run(net, state, vector_add_delta_out_0_a);
-
-        let vector_sub_out_1_first_term_a = VectorSub::<F>::run(
+        let s_out_1_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
             (
@@ -928,7 +792,15 @@ impl<F: Field> PermNetworkShuffle<F> {
                 switch_vector_out_1_coins_a.clone(),
             ),
         );
-        let vector_sub_out_1_first_term_mac_a = VectorSub::<F>::run(
+        let s_out_1_share =
+            VectorSub::<F>::run(net, state.inner_mut(), (s_out_1_base, p_terms.to_vec()));
+        let s_out_1_a = VectorReveal::<F>::run(net, state, s_out_1_share);
+        let k_s_out_1 = VectorScaleByVector::<F>::run(
+            net,
+            state.inner_mut(),
+            (vec![k_a; s_out_1_a.len()], s_out_1_a.clone()),
+        );
+        let delta_out_1_base = VectorSub::<F>::run(
             net,
             state.inner_mut(),
             (
@@ -936,80 +808,11 @@ impl<F: Field> PermNetworkShuffle<F> {
                 switch_vector_out_1_coins_mac_a.clone(),
             ),
         );
-        let s_out_1_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_out_1_first_term_a,
-            ),
-        );
-        let delta_out_1_first_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(one_minus_bits.clone(), 1),
-                vector_sub_out_1_first_term_mac_a,
-            ),
-        );
-
-        let vector_sub_out_1_second_term_a = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_in_0_coins_a.clone(),
-                switch_vector_out_1_coins_a.clone(),
-            ),
-        );
-        let vector_sub_out_1_second_term_mac_a = VectorSub::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                switch_vector_in_0_coins_mac_a.clone(),
-                switch_vector_out_1_coins_mac_a.clone(),
-            ),
-        );
-        let s_out_1_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_out_1_second_term_a,
-            ),
-        );
-        let delta_out_1_second_term_a = VectorMul::<F>::run(
-            net,
-            state.inner_mut(),
-            (
-                dupe_vector(inputted_switch_bits.clone(), 1),
-                vector_sub_out_1_second_term_mac_a,
-            ),
-        );
-        let vector_add_out_1 = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (s_out_1_first_term_a, s_out_1_second_term_a),
-        );
-        let s_out_1_a = VectorReveal::<F>::run(net, state, vector_add_out_1);
-
-        let delta_out_1_third_term_a = VectorScaleByVector::<F>::run(
-            net,
-            state.inner_mut(),
-            (vec![k_a; s_out_1_a.len()], s_out_1_a.clone()),
-        );
-
-        let delta_out_1_a_pt1 = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (delta_out_1_first_term_a, delta_out_1_second_term_a),
-        );
-
-        let vector_add_delta_out_1_a = VectorAdd::<F>::run(
-            net,
-            state.inner_mut(),
-            (delta_out_1_third_term_a, delta_out_1_a_pt1),
-        );
-        let delta_out_1_a = VectorReveal::<F>::run(net, state, vector_add_delta_out_1_a);
+        let delta_out_1_swapped =
+            VectorSub::<F>::run(net, state.inner_mut(), (delta_out_1_base, q_terms.to_vec()));
+        let delta_out_1_share =
+            VectorAdd::<F>::run(net, state.inner_mut(), (delta_out_1_swapped, k_s_out_1));
+        let delta_out_1_a = VectorReveal::<F>::run(net, state, delta_out_1_share);
 
         let offline_time = start_time.elapsed();
         let offline_bandwidth = (

@@ -808,7 +808,6 @@ pub fn apply_layer_batched_dag<F: Field>(
 
     let mut sw = Vec::with_capacity(m);
     let mut d_top = Vec::with_capacity(m);
-    let mut d_bot = Vec::with_capacity(m);
     let mut xs = Vec::with_capacity(m);
     let mut ys = Vec::with_capacity(m);
 
@@ -823,12 +822,11 @@ pub fn apply_layer_batched_dag<F: Field>(
         let y = values[ds.in_1_idx].clone();
         let s = switches_flat[sidx].clone();
 
-        // cswap arithmetic:
+        // cswap arithmetic, one product per switch:
         // top = x + s*(y-x)
-        // bot = y + s*(x-y)
+        // bot = y - s*(y-x)
         sw.push(s);
         d_top.push(y.clone() - x.clone());
-        d_bot.push(x.clone() - y.clone());
         xs.push(x);
         ys.push(y);
 
@@ -836,12 +834,11 @@ pub fn apply_layer_batched_dag<F: Field>(
         out1.push(ds.out_1_idx);
     }
 
-    let add_top = VectorMul::<F>::run(net, state, (sw.clone(), d_top));
-    let add_bot = VectorMul::<F>::run(net, state, (sw, d_bot));
+    let add_top = VectorMul::<F>::run(net, state, (sw, d_top));
 
     for k in 0..m {
         let new_top = xs[k].clone() + add_top[k].clone();
-        let new_bot = ys[k].clone() + add_bot[k].clone();
+        let new_bot = ys[k].clone() - add_top[k].clone();
         values[out0[k]] = new_top;
         values[out1[k]] = new_bot;
     }
@@ -863,7 +860,6 @@ pub fn apply_layer_batched_dag_rev<F: Field>(
 
     let mut sw = Vec::with_capacity(m);
     let mut d_top = Vec::with_capacity(m);
-    let mut d_bot = Vec::with_capacity(m);
 
     let mut xs = Vec::with_capacity(m);
     let mut ys = Vec::with_capacity(m);
@@ -880,12 +876,11 @@ pub fn apply_layer_batched_dag_rev<F: Field>(
         let bot_out = values[ds.out_1_idx].clone();
         let s = switches_flat[sidx].clone();
 
-        // same cswap arithmetic (involution)
+        // same cswap arithmetic (involution), one product per switch
         // top_in = top_out + s*(bot_out - top_out)
-        // bot_in = bot_out + s*(top_out - bot_out)
+        // bot_in = bot_out - s*(bot_out - top_out)
         sw.push(s);
         d_top.push(bot_out.clone() - top_out.clone());
-        d_bot.push(top_out.clone() - bot_out.clone());
         xs.push(top_out);
         ys.push(bot_out);
 
@@ -893,12 +888,11 @@ pub fn apply_layer_batched_dag_rev<F: Field>(
         in1.push(ds.in_1_idx);
     }
 
-    let add_top = VectorMul::<F>::run(net, state, (sw.clone(), d_top));
-    let add_bot = VectorMul::<F>::run(net, state, (sw, d_bot));
+    let add_top = VectorMul::<F>::run(net, state, (sw, d_top));
 
     for k in 0..m {
         let top_in = xs[k].clone() + add_top[k].clone();
-        let bot_in = ys[k].clone() + add_bot[k].clone();
+        let bot_in = ys[k].clone() - add_top[k].clone();
         values[in0[k]] = top_in;
         values[in1[k]] = bot_in;
     }

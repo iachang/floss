@@ -70,7 +70,6 @@ mod bench_impl {
         arithcircprep::dummy::DummyArithCircPrep, arithpermcircprep::dummy::DummyArithPermCircPrep,
     };
 
-    use std::collections::HashMap;
     use std::fs::File;
     use std::io::Write;
     use std::process::{Command, Stdio};
@@ -80,6 +79,12 @@ mod bench_impl {
     type Fr128 = crate::bench::SPDZ128Fq;
     type Fr64 = crate::bench::SPDZ128Fq;
 
+    /// Switches in the Waksman network on `n` wires, `n` a power of two: n log n - n + 1.
+    fn waksman_switches(n: usize) -> usize {
+        assert!(n.is_power_of_two());
+        n * n.trailing_zeros() as usize + 1 - n
+    }
+
     fn shuffle_with_simple_perm_network(
         exp: u32,
         dummy: bool,
@@ -87,15 +92,18 @@ mod bench_impl {
     ) -> (String, String, String, String, String, String) {
         let n = 2_usize.pow(exp);
 
-        let num_auth_triples = 3 * ((n as f64).log2() as usize + 1) * n;
-        let num_auth_coins = ((n as f64).log2() as usize + 1) * n + 2 * n;
+        // Exactly what the run consumes, with S switches: triples for the bit check and one
+        // product per switch; coins for the n random inputs and the blind-auth openings;
+        // input tuples for the switch bits and beta.
+        let s = waksman_switches(n);
+        let num_auth_triples = 2 * s;
+        let num_auth_coins = n + 2;
         dbg!("number of triples", num_auth_triples);
         dbg!("number of coins", num_auth_coins);
 
         let num_auth_triples_dummy = 10 * n * ((n as f64).log2() as usize + 1);
         let num_auth_coins_dummy = 10 * n * ((n as f64).log2() as usize + 1);
-        // Input tuples per party (upper bound): switch bits + beta
-        let num_input_tuples = n * ((n as f64).log2() as usize + 1) + 1;
+        let num_input_tuples = s + 1;
 
         let shuffle_input = get_random_permutation_usize(n);
 
@@ -337,15 +345,19 @@ mod bench_impl {
     ) -> (String, String, String, String, String, String) {
         let n = 2_usize.pow(exp);
 
-        let num_auth_triples = 9 * ((n as f64).log2() as usize + 1) * n;
-        let num_auth_coins = 9 * ((n as f64).log2() as usize + 1) * n;
+        // Exactly what the run consumes, with S switches: triples for the bit check, two
+        // products per switch (masks r and MAC masks l) and k * t_out; coins for r and l on
+        // the n + 2S + 1 wire indices, k, the n random inputs and the blind-auth openings;
+        // input tuples for the switch bits, t_out, tau_out and beta.
+        let s = waksman_switches(n);
+        let num_auth_triples = 3 * s + n;
+        let num_auth_coins = 4 * s + 3 * n + 12;
         dbg!("number of triples", num_auth_triples);
         dbg!("number of coins", num_auth_coins);
 
         let num_auth_triples_dummy = 10 * n * ((n as f64).log2() as usize + 1);
         let num_auth_coins_dummy = 10 * n * ((n as f64).log2() as usize + 1);
-        // Input tuples per party (upper bound): switch bits + t_out + tau_out + beta
-        let num_input_tuples = n * ((n as f64).log2() as usize + 1) + 2 * n + 1;
+        let num_input_tuples = s + 2 * n + 1;
 
         let shuffle_input = get_random_permutation_usize(n);
 
@@ -628,23 +640,23 @@ mod bench_impl {
         let n = 2_usize.pow(exp);
         let num_shuffle_tuples = 1;
 
-        // exp: (triples, coins)
-        let _exp_to_prep = HashMap::from([(8 as u32, (9477, 2566)), (9  as u32, (22400,  5800)), (10 as u32, (48133, 12294)), (11 as u32, (109000, 29500)), (12 as u32, (233477, 57350)), 
-        (13 as u32, (526000, 130000)), (14 as u32, (1097733, 262150)), (15 as u32, (2455000, 600000)), 
-        (16 as u32, (5046277, 1179654)), (18 as u32, (22806533, 5242886)), (20 as u32, (102629398, 23301623))]);
-        // let num_auth_triples = 5 * num_shuffle_tuples * ((n as f64).log2() as usize + 1) * n;
-        // let num_auth_coins = ((n as f64).log2() as usize + 1) * n + 2 * n;
-        let num_auth_triples = if _exp_to_prep.contains_key(&exp) { _exp_to_prep[&exp].0 as usize } else { 5 * num_shuffle_tuples * ((n as f64).log2() as usize + 1) * n };
-        let num_auth_coins = if _exp_to_prep.contains_key(&exp) { _exp_to_prep[&exp].1 as usize } else { ((n as f64).log2() as usize + 1) * n + 2 * n };
-        
+        // Exactly what the run consumes (one shuffle tuple), with S switches: triples for the
+        // bit check, one product per switch for each of a and b, and k-weighting a and b;
+        // coins for the n random inputs and the blind-auth openings; input tuples for the
+        // permuter's switch bits, k values and beta (the other party inputs a and b, 2n).
+        let s = waksman_switches(n);
+        let num_auth_triples = 3 * s + 2 * n;
+        let num_auth_coins = n + 3;
+
         let on_flag = false;
 
         // let num_auth_triples_dummy = 5 * n;
         // let num_auth_coins_dummy = 10 * n;
         let num_auth_triples_dummy = num_auth_triples;
         let num_auth_coins_dummy = num_auth_coins;
-        // Input tuples per party (upper bound): switch bits + a, b vectors + k values + beta
-        let num_input_tuples = n * ((n as f64).log2() as usize + 1) + 2 * n * num_shuffle_tuples + 2 * num_shuffle_tuples + 1;
+        let num_input_tuples = std::cmp::max(s + 3, 2 * n);
+        // The dummy tuple prep instead has the other party input a, b and an inverse pair.
+        let num_input_tuples_dummy = std::cmp::max(4 * n, 5);
 
         // to be inputted
         let shuffle_input = get_random_permutation_usize(n);
@@ -669,7 +681,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
-                        num_input_tuples,
+                        num_input_tuples_dummy,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -774,7 +786,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
-                        num_input_tuples,
+                        num_input_tuples_dummy,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -866,7 +878,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
-                        num_input_tuples,
+                        num_input_tuples_dummy,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr128>::new().run(
@@ -933,8 +945,14 @@ mod bench_impl {
         assert_eq!(num_bits, key_length);
 
 
-        let num_auth_triples = 2 * num_bits * n * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 2);
-        let num_auth_coins = 6 *  num_bits * (((n as f64).log2() as usize + 1) * n + 2 * n);
+        // Exactly what the run consumes, with S switches: per bit, n triples for the bit
+        // permutation, and from the second bit on 8 shuffles of 2S triples (bit check and one
+        // product per switch) and 10 blind-auth openings, and 1 more coin; input tuples for
+        // party 0's input bits, beta, and from the second bit on 4 shuffles' switch bits as
+        // permuter.
+        let s = waksman_switches(n);
+        let num_auth_triples = num_bits * n + 16 * (num_bits - 1) * s;
+        let num_auth_coins = 10 * (num_bits - 1) + 1;
         dbg!("number of triples", num_auth_triples);
         dbg!("number of coins", num_auth_coins);
 
@@ -943,8 +961,7 @@ mod bench_impl {
         // let num_auth_coins_dummy = 5 * num_bits * n * ((n as f64).log2() as usize + 1);
         let num_auth_triples_dummy = num_auth_triples;
         let num_auth_coins_dummy = num_auth_coins;
-        // Input tuples per party (upper bound): input bits + switch bits of 4 shuffles per bit + beta
-        let num_input_tuples = num_bits * n + 4 * num_bits * n * ((n as f64).log2() as usize + 1) + 1;
+        let num_input_tuples = num_bits * n + 4 * (num_bits - 1) * s + 1;
 
         let random_input =
             get_random_vector_bounded_usize(rand::rng().random_range(0..u64::MAX), low, high, n);
@@ -1215,29 +1232,26 @@ mod bench_impl {
         let num_bits = get_number_bits(high as u64);
         assert_eq!(num_bits, key_length);
 
-        let _exp_to_prep = HashMap::from([(8, (4409600_u32, 672960_u32)), (9, (9996544_u32, 1475776_u32)), (10, (22350080_u32, 3212480_u32)), (11, (49416448_u32, 6948032_u32)), (12, (109160698_u32, 15027377_u32)),  (13, (241356361_u32,  32501587_u32)),
-            (14, (533643460_u32,  70295244_u32)),
-            (15, (1179895745_u32, 152036308_u32)),
-            (16, (2608771723_u32, 328827925_u32)),
-        ]);
         let on_flag = false;
-        // let num_auth_triples =
-        //     20 * num_bits * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 1) * n;
-        // let num_auth_coins =
-        //     15 * num_bits * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 1) * n;
-
-        let num_auth_triples = if _exp_to_prep.contains_key(&record_num) { _exp_to_prep[&record_num].0 as usize } else { 20 * num_bits * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 1) * n };
-        let num_auth_coins = if _exp_to_prep.contains_key(&record_num) { _exp_to_prep[&record_num].1 as usize } else { 15 * num_bits * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 1) * n };
-
-        // let num_auth_triples = 5 * num_bits * n * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 2);
-        // let num_auth_coins = 4 *  num_bits * (((n as f64).log2() as usize + 1) * n + 2 * n);
+        // Exactly what the run consumes, with S switches. The sort uses shuffle ids
+        // 0..num_bits - 1 of each of the 4 families (A/B, p0/p1), each id costing:
+        // A: 2 forward tuples, B: 1 forward + 1 inverse tuple, so per family S triples for the
+        // bit check, 4S for one product per switch on 4 vectors, and 4n for k-weighting them.
+        // Plus n triples per bit for the bit permutation; online FLOSS uses no triples.
+        // Coins: 11 blind-auth openings per bit from the second on, and 1 more.
+        // Input tuples: party 0's input bits, beta, and per id 2S switch bits and 8 k values
+        // as permuter plus 8n masks as the other party.
+        let s = waksman_switches(n);
+        let num_auth_triples = (num_bits - 1) * (20 * s + 16 * n) + num_bits * n;
+        let num_auth_coins = 11 * (num_bits - 1) + 1;
 
         // let num_auth_triples_dummy = 5 * num_bits * n * ((n as f64).log2() as usize + 1);
         // let num_auth_coins_dummy = 5 * num_bits * n * ((n as f64).log2() as usize + 1);
         let num_auth_triples_dummy = num_auth_triples;
         let num_auth_coins_dummy = num_auth_coins;
-        // Input tuples per party (upper bound): input bits + per bit (2 tuple sets as permuter, 2 as the other party) + beta
-        let num_input_tuples = num_bits * n + num_bits * (2 * n * ((n as f64).log2() as usize + 1) + 8 * n + 16) + 1;
+        let num_input_tuples = num_bits * n + (num_bits - 1) * (2 * s + 8 * n + 8) + 1;
+        // The dummy tuple prep inputs no switch bits, but an inverse pair for every tuple.
+        let num_input_tuples_dummy = num_bits * n + (num_bits - 1) * (12 * n + 12) + 1;
 
         // to be inputted
         let random_shuffles_a_p0 = (0..num_bits)
@@ -1271,7 +1285,7 @@ mod bench_impl {
 
             let time_start = Instant::now();
             // Generate arithmetic permutation circuit state with shuffle tuples
-            let shuffle_tuples_a_p0 = (0..num_bits)
+            let shuffle_tuples_a_p0 = (0..num_bits - 1)
                 .map(|j| ShuffleTupleInput {
                     shuffle_id: "random_shuffle_A_p0_".to_string() + &j.to_string(),
                     shuffle: if rank == 0 { Some(random_shuffles_a_p0[j].clone()) } else { None },
@@ -1280,7 +1294,7 @@ mod bench_impl {
                     with_inverse: false,
                 })
                 .collect::<Vec<ShuffleTupleInput>>();
-            let shuffle_tuples_b_p0 = (0..num_bits)
+            let shuffle_tuples_b_p0 = (0..num_bits - 1)
                 .map(|j| ShuffleTupleInput {
                     shuffle_id: "random_shuffle_B_p0_".to_string() + &j.to_string(),
                     shuffle: if rank == 0 { Some(random_shuffles_b_p0[j].clone()) } else { None },
@@ -1289,7 +1303,7 @@ mod bench_impl {
                     with_inverse: true,
                 })
                 .collect::<Vec<ShuffleTupleInput>>();
-            let shuffle_tuples_a_p1 = (0..num_bits)
+            let shuffle_tuples_a_p1 = (0..num_bits - 1)
                 .map(|j| ShuffleTupleInput {
                     shuffle_id: "random_shuffle_A_p1_".to_string() + &j.to_string(),
                     shuffle: if rank == 0 { None } else { Some(random_shuffles_a_p1[j].clone()) },
@@ -1298,7 +1312,7 @@ mod bench_impl {
                     with_inverse: false,
                 })
                 .collect::<Vec<ShuffleTupleInput>>();
-            let shuffle_tuples_b_p1 = (0..num_bits)
+            let shuffle_tuples_b_p1 = (0..num_bits - 1)
                 .map(|j| ShuffleTupleInput {
                     shuffle_id: "random_shuffle_B_p1_".to_string() + &j.to_string(),
                     shuffle: if rank == 0 { None } else { Some(random_shuffles_b_p1[j].clone()) },
@@ -1323,7 +1337,7 @@ mod bench_impl {
                     0,
                     num_auth_triples_dummy,
                     0,
-                    num_input_tuples,
+                    num_input_tuples_dummy,
                 )
             } else {
                 SPDZArithCircPrep::<Fr64>::new().run(
@@ -1436,7 +1450,7 @@ mod bench_impl {
 
                 let time_start = Instant::now();
                 // Generate arithmetic permutation circuit state with shuffle tuples
-                let shuffle_tuples_a_p0 = (0..num_bits)
+                let shuffle_tuples_a_p0 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_A_p0_".to_string() + &j.to_string(),
                         shuffle: Some(random_shuffles_a_p0[j].clone()),
@@ -1445,7 +1459,7 @@ mod bench_impl {
                         with_inverse: false,
                     })
                     .collect::<Vec<ShuffleTupleInput>>();
-                let shuffle_tuples_b_p0 = (0..num_bits)
+                let shuffle_tuples_b_p0 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_B_p0_".to_string() + &j.to_string(),
                         shuffle: Some(random_shuffles_b_p0[j].clone()),
@@ -1454,7 +1468,7 @@ mod bench_impl {
                         with_inverse: true,
                     })
                     .collect::<Vec<ShuffleTupleInput>>();
-                let shuffle_tuples_a_p1 = (0..num_bits)
+                let shuffle_tuples_a_p1 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_A_p1_".to_string() + &j.to_string(),
                         shuffle: None,
@@ -1463,7 +1477,7 @@ mod bench_impl {
                         with_inverse: false,
                     })
                     .collect::<Vec<ShuffleTupleInput>>();
-                let shuffle_tuples_b_p1 = (0..num_bits)
+                let shuffle_tuples_b_p1 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_B_p1_".to_string() + &j.to_string(),
                         shuffle: None,
@@ -1488,7 +1502,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
-                        num_input_tuples,
+                        num_input_tuples_dummy,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr64>::new().run(
@@ -1586,7 +1600,7 @@ mod bench_impl {
                         0,
                         num_auth_triples_dummy,
                         0,
-                        num_input_tuples,
+                        num_input_tuples_dummy,
                     )
                 } else {
                     SPDZArithCircPrep::<Fr64>::new().run(
@@ -1602,7 +1616,7 @@ mod bench_impl {
                 dbg!("end circ prep");
 
                 // Generate arithmetic permutation circuit state with shuffle tuples
-                let shuffle_tuples_a_p0 = (0..num_bits)
+                let shuffle_tuples_a_p0 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_A_p0_".to_string() + &j.to_string(),
                         shuffle: None,
@@ -1611,7 +1625,7 @@ mod bench_impl {
                         with_inverse: false,
                     })
                     .collect::<Vec<ShuffleTupleInput>>();
-                let shuffle_tuples_b_p0 = (0..num_bits)
+                let shuffle_tuples_b_p0 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_B_p0_".to_string() + &j.to_string(),
                         shuffle: None,
@@ -1620,7 +1634,7 @@ mod bench_impl {
                         with_inverse: true,
                     })
                     .collect::<Vec<ShuffleTupleInput>>();
-                let shuffle_tuples_a_p1 = (0..num_bits)
+                let shuffle_tuples_a_p1 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_A_p1_".to_string() + &j.to_string(),
                         shuffle: Some(random_shuffles_a_p1[j].clone()),
@@ -1629,7 +1643,7 @@ mod bench_impl {
                         with_inverse: false,
                     })
                     .collect::<Vec<ShuffleTupleInput>>();
-                let shuffle_tuples_b_p1 = (0..num_bits)
+                let shuffle_tuples_b_p1 = (0..num_bits - 1)
                     .map(|j| ShuffleTupleInput {
                         shuffle_id: "random_shuffle_B_p1_".to_string() + &j.to_string(),
                         shuffle: Some(random_shuffles_b_p1[j].clone()),
@@ -1707,15 +1721,18 @@ mod bench_impl {
             get_random_vector_bounded_usize(rand::rng().random_range(0..u64::MAX), low, high, n);
         let random_input_clone: Vec<usize> = random_input.clone();
 
-        let num_auth_triples =
-            10 * num_bits * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 1) * n;
-        let num_auth_coins =
-            10 * num_bits * ((n as f64).log2() as usize + 1) * ((n as f64).log2() as usize + 1) * n;
+        // Exactly what the run consumes, with S switches: per bit, n triples for the bit
+        // permutation, and from the second bit on 8 MSS14 shuffles of 3S + n triples and
+        // 4S + 2n + 3 coins each, plus 66 coins for blind-auth openings, and 1 more coin;
+        // input tuples for party 0's input bits, beta, and from the second bit on 4 shuffles'
+        // switch bits, t_out and tau_out as permuter.
+        let s = waksman_switches(n);
+        let num_auth_triples = num_bits * n + 8 * (num_bits - 1) * (3 * s + n);
+        let num_auth_coins = (num_bits - 1) * (32 * s + 16 * n + 90) + 1;
 
         let num_auth_triples_dummy = num_auth_triples; // same since no shuffle tuples are generated
         let num_auth_coins_dummy = num_auth_coins;
-        // Input tuples per party (upper bound): input bits + per bit 4 shuffles as permuter (switch bits, t_out, tau_out) + beta
-        let num_input_tuples = num_bits * n + 4 * num_bits * (n * ((n as f64).log2() as usize + 1) + 2 * n) + 1;
+        let num_input_tuples = num_bits * n + 4 * (num_bits - 1) * (s + 2 * n) + 1;
 
         let mut f = NamedTempFile::new().unwrap();
         let port = 8000 + rand::rng().random_range(0..2000);
